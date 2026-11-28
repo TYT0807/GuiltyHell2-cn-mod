@@ -2,7 +2,7 @@
 
 这个仓库是公益项目，**我们不承诺长期维护**，所以把"自己拿走改"的路径写清楚。你可以完全绕开我们：fork → 改 → 自己发 Release，唯一请求是在你的 README 里留一句源仓库地址（MIT 也要求保留 `LICENSE` 与版权行）。
 
-## 三条硬规矩
+## 四条硬规矩
 
 1. **不准提交任何游戏文件。** `GuiltyHell2_alpha.exe`、`Assembly-CSharp.dll` 原件、`.unity3d` 资源包、贴图、音乐、剧本原文，一个字节都不行。分发游戏内容才是会连累作者的事，本项目的全部效果都在玩家自己持有的副本上就地生成。
    提交前跑闸门：
@@ -14,6 +14,7 @@
    它会拒绝游戏产物、超大文件、二进制内容，以及任何本地绝对路径 / 用户名 / 邮箱 / 令牌。退出码 1 就是不要推。
 2. **等长替换不要破。** `data/dll_literals.json` 里每条 `from` / `to` 必须字符数完全相同（`#US` 字符串堆是原地覆盖，长度一变就毁文件）。`tools/selftest.py` 会验。
 3. **改数据要能复现。** 翻译文本请改 `data/tables/*.json`、`data/dialogue/*.txt`，不要直接改别人机器上的游戏文件；格式说明见 [docs/FORMATS.md](docs/FORMATS.md)，逐条改动见 [docs/CHANGES.md](docs/CHANGES.md)。
+4. **键不要译，注释不要当漏翻。** 剧本里大量假名根本不上屏，改了就坏功能：`@ブラン` 是立绘资源名，`*节名` 与 `<...>` 里的 `^愛の森^`、`steprange^ハイデル1^病気の子ども^` 是存档里的判定键，`--` 之后是作者注释，`[\s_買い物をする]` 是查表键（`chinese_s_story` 里 `_買い物をする` = 购物，官方汉语已经答好了）。查表键只有 `\s_` / `\so_` / `\yd_` 三个前缀，别把 `\p` 也算进去——那是排版符，官方自己的中文值里就在用。要判"这句玩家看不看得见"，跑 `python tools/check_residue.py`——它照 `Line.cs` 的读取规则过一遍，只有它报出来的才需要译。
 
 还有一条不是规矩、是请求：请在你 fork 的说明里保留"作者提出即下架"这句承诺（原文在 `NOTICE` 末尾和 README 的「关于授权」一节）。我们做这个补丁时没有事先取得作者授权——联系入口其实存在于游戏自带的 `readme.txt` 里，只是我们没走这一步——所以至少把姿态留在包里，跟着代码一起传下去。
 
@@ -33,6 +34,7 @@
 
 ```bash
 python tools/selftest.py          # 安装→回读→还原，全绿才算过
+python tools/check_residue.py     # 有没有日文真的会被玩家看见
 python tools/package.py           # 组装 dist/GuiltyHell2Mod.zip（内嵌运行时）
 python tools/check_repo.py        # 发布前闸门
 ```

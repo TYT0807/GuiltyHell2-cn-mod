@@ -248,6 +248,14 @@ def main():
     if os.path.isdir(bdir):
         shutil.rmtree(bdir, ignore_errors=True)
 
+    # the translation itself: no Japanese kana may land in text the renderer can show
+    p9 = subprocess.run([sys.executable, os.path.join(REPO, "tools", "check_residue.py")],
+                        capture_output=True, cwd=REPO)
+    out9 = (p9.stdout or b"").decode("utf-8", "replace") + (p9.stderr or b"").decode("utf-8", "replace")
+    check(p9.returncode == 0, "check_residue: no visible Japanese kana in the shipped data")
+    for line in out9.strip().split("\n")[-3:]:
+        print("   " + line)
+
     print("")
     print("RESULT: %s (%d failures)" % ("PASS" if not failures else "FAIL", len(failures)))
     for f in failures[:20]:
