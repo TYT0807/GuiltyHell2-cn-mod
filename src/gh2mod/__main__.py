@@ -12,8 +12,8 @@ import json
 import os
 import sys
 
-from .support import (BACKUP_DIRNAME, BackupStore, Game, Log, WriteAbort, pick_folder, sha256_file,
-                      sweep_tmp)
+from .support import (BACKUP_DIRNAME, BackupStore, Game, Log, WriteAbort, load_patched_map,
+                      pick_folder, sha256_file, sweep_tmp)
 from . import detect, guards, steps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -168,7 +168,7 @@ def cmd_install(args, log, data_dir, app_dir):
     if not game:
         return 2
     log.say("游戏目录: %s" % game.root)
-    store = BackupStore(game, log)
+    store = BackupStore(game, log, patched=load_patched_map(data_dir))
 
     log.step("预检 preflight")
     fatal, warn = guards.preflight(game, data_dir, store, log)
@@ -212,6 +212,9 @@ def cmd_install(args, log, data_dir, app_dir):
     log.step("完成 ALL DONE")
     log.say("改动 %d 项。启动游戏后在设置里把语言切换为 中文(简体) 即可。" % done)
     log.say("备份保存在: %s" % os.path.join(game.root, "MOD-backup"))
+    if store.lost:
+        log.say("注意: %d 个文件在安装前就已经是本 MOD 的成品，本机没有它们的原版备份；"
+                "restore 时这些文件会停在补丁后的状态（清单里标成 lost）。" % len(store.lost))
     return 0
 
 
@@ -245,7 +248,11 @@ def cmd_restore(args, log, data_dir, app_dir):
         log.say("顺带清掉 %d 个残留临时文件" % stale)
     steps.prune_art_dirs(game, log)
     if n:
-        log.ok("游戏文件已回到安装前的状态（存档不受影响）")
+        if store.unrestored:
+            log.ok("能还原的 %d 个文件已回到安装前的状态；上面列出的 %d 个本机没有原版备份（存档不受影响）"
+                   % (n, len(store.unrestored)))
+        else:
+            log.ok("游戏文件已回到安装前的状态（存档不受影响）")
     return 0 if n else 1
 
 

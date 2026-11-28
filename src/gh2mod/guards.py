@@ -227,6 +227,16 @@ def estimate_bytes(modify):
     return int((total * 2 + (64 << 20)) * MARGIN)
 
 
+def stranded_targets(game, store, modify):
+    """Targets that already carry this MOD's own output while MOD-backup holds no original for them.
+
+    Filing those bytes away as "the original" would turn restore into a no-op that still prints a
+    success line, so they are named to the player before anything is written.
+    """
+    tracked = store.data.get("files", {})
+    return [game.rel(p) for p in modify if game.rel(p) not in tracked and store.is_patched(p)]
+
+
 def preflight(game, data_dir, store, log):
     """Returns (fatal, warn). A non-empty `fatal` means: write nothing, explain, exit."""
     started = time.time()
@@ -257,6 +267,13 @@ def preflight(game, data_dir, store, log):
     if not modify:
         fatal.append("在这个文件夹里没找到任何可识别的目标（Assembly-CSharp.dll / chinese_s_* / "
                      "Messages/Chinese_s 都没有）。这大概不是游戏根目录，或者版本差别太大。")
+
+    stranded = stranded_targets(game, store, modify)
+    if stranded:
+        warn.append("有 %d 个待改文件现在就已经是本 MOD 的成品，而 MOD-backup 里没有它们的原版（通常是这个文件夹的 "
+                    "MOD-backup 被删过，或这份游戏本来就是别人改好的）：%s。安装照旧进行，但这几个文件还原时回不到"
+                    "日文原版；要回到原版请用作者的原始安装包重装本体。"
+                    % (len(stranded), ", ".join(stranded[:4]) + ("…" if len(stranded) > 4 else "")))
 
     locked = 0
     for p in modify:

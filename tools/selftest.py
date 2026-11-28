@@ -291,7 +291,7 @@ def main():
                 print("   [X] " + m)
 
         from PIL import Image
-        from gh2mod.support import BackupStore, Game
+        from gh2mod.support import BackupStore, Game, load_patched_map
         tex = os.path.join(T, "_tex_cn")
         if os.path.isdir(tex):
             shutil.rmtree(tex)
@@ -324,6 +324,77 @@ def main():
               "a folder the player still has something in is not removed")
         os.remove(player)
         check(steps.prune_art_dirs(Game(T), Quiet()) == 1, "an emptied generated folder is removed")
+
+        # h) the one state that can silently defeat restore: the tree is already patched and
+        #    MOD-backup is gone. Those bytes must never be filed away as the player's original.
+        print("== 备份污染: 已是成品的文件不能当原版")
+        class Recorder(Quiet):
+            def __init__(self):
+                self.lines = []
+
+            def say(self, m):
+                self.lines.append(m)
+
+            def ok(self, m):
+                self.lines.append(m)
+
+            def fail(self, m):
+                self.lines.append(m)
+
+        bak = os.path.join(T, "MOD-backup")
+        if os.path.isdir(bak):
+            shutil.rmtree(bak, ignore_errors=True)
+        mod = os.path.join(T, "Managed")
+        if os.path.isdir(mod):
+            shutil.rmtree(mod, ignore_errors=True)
+        os.makedirs(mod)
+        dll = os.path.join(mod, "Assembly-CSharp.dll")
+        io.open(dll, "wb").write(b"THE PREVIOUS RUN OF THIS MOD")
+        rl = Recorder()
+        poisoned = BackupStore(Game(T), rl, patched={"assembly-csharp.dll": sha(dll)})
+        poisoned.protect(dll)
+        check(poisoned.data["files"].get("Managed/Assembly-CSharp.dll", {}).get("lost") is True,
+              "an untracked target that already carries our output is marked lost")
+        check(not os.path.isfile(os.path.join(bak, "files", "Managed", "Assembly-CSharp.dll")),
+              "patched bytes never enter the backup tree")
+        io.open(dll, "wb").write(b"A FRESH PATCH")
+        keep = sha(dll)
+        handled = poisoned.restore()
+        check(sha(dll) == keep, "restore leaves a lost file alone instead of restoring our own bytes")
+        check(any("没有原版可还原" in m for m in rl.lines), "restore says out loud that some files have no original")
+        check(poisoned.unrestored == ["Managed/Assembly-CSharp.dll"], "the lost file is handed back to the caller")
+        check(handled >= 1, "a restore that only had lost files still reports what it handled")
+        real = os.path.join(mod, "Real.dll")
+        io.open(real, "wb").write(b"what the author shipped")
+        want2 = sha(real)
+        poisoned.protect(real)
+        check(not poisoned.data["files"]["Managed/Real.dll"].get("lost"),
+              "a target that is not our output is still backed up normally")
+        io.open(real, "wb").write(b"patched")
+        poisoned.restore()
+        check(sha(real) == want2, "the genuine original still comes back")
+        baseline2 = set(k for k in poisoned.data["files"] if k != "Managed/Assembly-CSharp.dll")
+        poisoned.rollback(baseline2)
+        check("Managed/Assembly-CSharp.dll" in poisoned.data["files"],
+              "rollback keeps the lost entry: it is the only record that the file was never revertible")
+
+        # the pre-flight sentence the player reads before any of this happens
+        real_map = load_patched_map(DATA)
+        check(real_map.get("assembly-csharp.dll") == gate["Assembly-CSharp.dll"]["patched_sha256"],
+              "known_good hands the installer the patched hashes, keyed by lowercase basename")
+        bundle_dir = os.path.join(T, "GuiltyHell2_alpha_Data", "StreamingAssets", "GH2Bundles")
+        bundle = next((os.path.join(bundle_dir, f) for f in sorted(os.listdir(bundle_dir))
+                       if f.startswith("chinese_s_")), None)
+        check(bundle is not None, "the test tree still has a chinese_s_* bundle to point at")
+        guess = BackupStore(Game(T), Quiet(),
+                            patched={os.path.basename(bundle).lower(): sha(bundle)})
+        check(guards.stranded_targets(Game(T), guess, [bundle]) == [Game(T).rel(bundle)],
+              "preflight names a target whose bytes are already our output")
+        honest = BackupStore(Game(T), Quiet(), patched=real_map)
+        check(guards.stranded_targets(Game(T), honest, [bundle]) == [],
+              "a target that is not our output is not reported")
+        check(guards.stranded_targets(Game(T), BackupStore(Game(T), Quiet()), [bundle]) == [],
+              "with no patched map nothing is reported either (it never guesses)")
 
     # the translation itself: no Japanese kana may land in text the renderer can show
     p9 = subprocess.run([sys.executable, os.path.join(REPO, "tools", "check_residue.py")],

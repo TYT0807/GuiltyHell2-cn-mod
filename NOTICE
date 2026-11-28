@@ -14,7 +14,10 @@ It contains **no part of the game**: no executable, no DLL taken from the game, 
 asset bundle, no texture, no model, no audio, no font taken from the game, and no
 copied game script text. Everything the mod produces is generated on the player's
 own machine, from the player's own copy of the game, and every file it touches is
-backed up beforehand so it can be restored byte-for-byte.
+backed up beforehand so it can be restored byte-for-byte. If a file already carries
+this mod's own output and no original is left on that machine, the installer records
+that as a loss and says so out loud, rather than filing the modified bytes away as if
+they were the author's original.
 
 The single binary this repository carries is `data/art/font.otf`, a subset of Adobe
 Source Han Serif — an open typeface, not a game asset — described below.

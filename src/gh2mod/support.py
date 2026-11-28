@@ -6,7 +6,8 @@ file whose previous contents are not already recorded in MOD-backup/manifest.jso
 Two rules the write path is built around:
 
 * a file is either the old bytes or the new bytes, never a fragment (stage + fsync + replace);
-* a backup copy is not trusted until its checksum matches the file it came from.
+* a backup copy is not trusted until its checksum matches the file it came from;
+* bytes that are already this MOD's output are never filed away as somebody's original.
 """
 import hashlib
 import io
@@ -236,17 +237,38 @@ class Game(object):
         return os.path.relpath(path, self.root).replace("\\", "/")
 
 
+def load_patched_map(data_dir):
+    """basename(lower) -> the sha256 this MOD writes, for every file known_good.json tracks.
+
+    The installer needs it to tell "the player's original" apart from "a previous run of this MOD"
+    when MOD-backup is missing; without it, a re-install would archive its own output as the
+    pristine copy and make restore a no-op that still reports success.
+    """
+    p = os.path.join(data_dir, "known_good.json")
+    if not os.path.isfile(p):
+        return {}
+    with io.open(p, encoding="utf-8") as f:
+        files = (json.load(f) or {}).get("files") or {}
+    return dict((k.lower(), v["patched_sha256"]) for k, v in files.items() if v.get("patched_sha256"))
+
+
 class BackupStore(object):
     """Backup-before-write + one-click restore.
 
     manifest.json  { rel: {"sha256":..., "size":..., "created": bool} }
     The backup copy is written the first time a file is about to change and never overwritten
     afterwards, so restoring always returns the file as it was before this installer ever ran.
+
+    An entry may also carry "lost": the file was already this MOD's output when it was first
+    touched, so no original exists on this machine and restore must not pretend otherwise.
     """
 
-    def __init__(self, game, log):
+    def __init__(self, game, log, patched=None):
         self.game = game
         self.log = log
+        self.patched = patched or {}
+        self.lost = []
+        self.unrestored = []
         self.dir = os.path.join(game.root, BACKUP_DIRNAME)
         self.path = os.path.join(self.dir, "manifest.json")
         self.data = {"version": MANIFEST_VERSION, "created": None, "files": {}}
@@ -268,6 +290,11 @@ class BackupStore(object):
             return False
         return ".." not in key.replace("\\", "/").split("/")
 
+    def is_patched(self, path):
+        """True when this file already holds exactly the bytes a previous run of this MOD wrote."""
+        want = self.patched.get(os.path.basename(path).lower())
+        return bool(want) and os.path.isfile(path) and sha256_file(path) == want
+
     def protect(self, path):
         """Call immediately before modifying `path`. Raises WriteAbort if the backup cannot be
         made and verified, so the caller never modifies a file it cannot put back."""
@@ -280,11 +307,15 @@ class BackupStore(object):
             self.data["files"][key] = {"sha256": None, "size": 0, "absent": True}
         else:
             want = sha256_file(path)
-            bp = self._backup_path(key)
-            atomic_copy(path, bp)
-            if sha256_file(bp) != want:
-                raise WriteAbort("备份写入后校验失败: %s" % key)
-            self.data["files"][key] = {"sha256": want, "size": os.path.getsize(path)}
+            if self.patched.get(os.path.basename(path).lower()) == want:
+                self.data["files"][key] = {"sha256": want, "size": os.path.getsize(path), "lost": True}
+                self.lost.append(key)
+            else:
+                bp = self._backup_path(key)
+                atomic_copy(path, bp)
+                if sha256_file(bp) != want:
+                    raise WriteAbort("备份写入后校验失败: %s" % key)
+                self.data["files"][key] = {"sha256": want, "size": os.path.getsize(path)}
         if not self.data.get("created"):
             self.data["created"] = time.strftime("%Y-%m-%d %H:%M:%S")
         self.save()
@@ -302,6 +333,8 @@ class BackupStore(object):
             if not self._safe_key(key):
                 continue
             info = self.data["files"][key]
+            if info.get("lost"):
+                continue
             target = os.path.join(self.game.root, key.replace("/", os.sep))
             try:
                 if info.get("added") or info.get("absent"):
@@ -342,13 +375,16 @@ class BackupStore(object):
         if not files:
             self.log.fail("nothing to restore: no backup manifest in %s" % self.dir)
             return 0
-        done = removed = refused = 0
+        done = removed = refused = lost = 0
         for key, info in sorted(files.items(), reverse=True):
             if not self._safe_key(key):
                 self.log.fail("manifest 里有不正常的路径，跳过: %r" % key)
                 refused += 1
                 continue
             target = os.path.join(self.game.root, key.replace("/", os.sep))
+            if info.get("lost"):
+                lost += 1
+                continue
             if info.get("added") or info.get("absent"):
                 if os.path.isfile(target):
                     try:
@@ -372,7 +408,14 @@ class BackupStore(object):
                 self.log.fail("还原 %s 失败: %s" % (key, e))
         self.log.ok("restored %d file(s), removed %d added file(s)%s"
                     % (done, removed, (", %d refused" % refused) if refused else ""))
-        return done
+        self.unrestored = sorted(k for k, v in files.items() if v.get("lost"))
+        if self.unrestored:
+            self.log.say("  [!] 另有 %d 个文件在这台机器上没有原版可还原：安装前它们就已经是本 MOD 的成品，"
+                         "MOD-backup 里从没留过它们的备份（多半是那个文件夹被删过）。它们会停在补丁后的状态，"
+                         "要回到日文原版请用作者的原始安装包重装游戏本体。" % len(self.unrestored))
+            for key in self.unrestored[:5]:
+                self.log.say("      - " + key)
+        return done + removed + lost
 
     def is_pristine(self, path, expect_sha):
         return os.path.isfile(path) and sha256_file(path) == expect_sha
