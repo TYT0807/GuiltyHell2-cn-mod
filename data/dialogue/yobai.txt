@@ -1,0 +1,10 @@
+*oko
+@ 
+这里似乎能点香。
+<[设置淫乱香],[说明],[取消],*inranko,setsumei,>
+
+*setsumei
+@
+<color=#FF00FF>把淫乱香设置到寝室后，一定会遭到夜袭。</color>
+@
+<color=#FF00FF>而且爱莉会一整夜处于发情状态，各项开发度大幅提升。</color>

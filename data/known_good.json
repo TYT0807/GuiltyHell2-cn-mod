@@ -1,0 +1,75 @@
+{
+ "comment": "SHA-256 values measured on the game version this MOD was built for",
+ "files": {
+  "Assembly-CSharp.dll": {
+   "pristine_sha256": "9beb6c1f5835134c565daf1a6a8496eed3859a6a7e06fcbff898015ee9bc2771",
+   "patched_sha256": "b11bb2278406d2e3ed89ae6a0667f2fecc8b92f06ba0840ee0bc50b8fd69c768",
+   "size_pristine": 6386176
+  },
+  "chinese_s_achivement": {
+   "patched_sha256": "86ab58c481af2262123c6caf69fee084d1dad212752a3e9f1a358d6c094dfa93",
+   "size": 5216,
+   "pristine_sha256": "3f53939547cc44205116b8a2edb69d66775105fa42c16c73a6818bbfa65b574f"
+  },
+  "chinese_s_animationnames": {
+   "patched_sha256": "ab41f9cb64e157a063a63007a281ae496f1a813afdb25ebe58ff3ef1b969aa22",
+   "size": 5352,
+   "pristine_sha256": "bf351bfb1414a02a25917e73bf0e67741b210ab5d6eedbc6f700d475f6ba075e"
+  },
+  "chinese_s_character": {
+   "patched_sha256": "b7a62b8296e844af3e3700f227ff3ad4ad795705b22f67c047d3baa697e9c2e9",
+   "size": 17200,
+   "pristine_sha256": "677b9583f95dd7e714077a7cb317af508e998a3c3c271de3db1bb509946a5805"
+  },
+  "chinese_s_encyinfo": {
+   "patched_sha256": "64835a16a078418c5884e5c3cfcb63e1be5d761781507fd10bbd07b0a816290f",
+   "size": 35504,
+   "pristine_sha256": "0c0f970a35558533721015cf0fad7a83899204a4f4026a36d1909746bf5e7e6f"
+  },
+  "chinese_s_hlog": {
+   "patched_sha256": "5fa976ec36b154863328755d177e3eb97f58b4b7c25ec868eb3e315c35d14d60",
+   "size": 9168,
+   "pristine_sha256": "f0678ecc88c3fad8a449571eb496a6a4324ad2109bd060500e4be1adf3d505d4"
+  },
+  "chinese_s_item": {
+   "patched_sha256": "d81368f65b0159d94e305fe2f3b299b3d54f4beeafcea8f13be0441f903d1e0f",
+   "size": 12352,
+   "pristine_sha256": "ae9aa790f10e161fb983b6652f915ceb2ff8378d4c71ba9b3921390d2503619b"
+  },
+  "chinese_s_iteminfo": {
+   "patched_sha256": "a9031de78ff135d4c0eecb62756a2e46383e473eccac7c976d0f793b790f6b25",
+   "size": 33072,
+   "pristine_sha256": "449a76e44c347e342d12ed348cf8ea56ebdaeb2b37840db96d8fd138f2d7b956"
+  },
+  "chinese_s_loadflavor": {
+   "patched_sha256": "b74b80be6eb6c175ff5521895b70e8a487ec45e39f0900784a6b7ed9b58c0e72",
+   "size": 5984,
+   "pristine_sha256": null
+  },
+  "chinese_s_normallog": {
+   "patched_sha256": "f00fb6df267c75661858710236727e4fab45b7edce22341728ad97003c66bde1",
+   "size": 9088,
+   "pristine_sha256": "420bdb779da23e5cf8a6549109e8554ef3b26075e6ac7348c80fe72eb5768e77"
+  },
+  "chinese_s_skill": {
+   "patched_sha256": "4d70c4a4d234363b5a9cefcd1e0f7825463c5ebf2d5f3e39c97b4c7c978fc84f",
+   "size": 31032,
+   "pristine_sha256": "d83f241b6721940f93134034baa7065dd38dd77d0e17404ce0373d6ec7e76ad8"
+  },
+  "chinese_s_story": {
+   "patched_sha256": "50daf02323e8e481adc1289a427091c76b68892dc9c58d8862cefec66faf6515",
+   "size": 47656,
+   "pristine_sha256": "c7eb73e3b0de05758261ad43905da8c66bf4ce51dbf167f267a790f838683bca"
+  },
+  "chinese_s_system": {
+   "patched_sha256": "4ef6a9982b48b246bc327df8a39db1aca67ea0241049ae01f6a25c565fb0b9dd",
+   "size": 27520,
+   "pristine_sha256": "08985a8e0c950a3063d0223268fd95f881332791d1aed6a92f45f0c0650f8cfe"
+  },
+  "chinese_s_timebackevent": {
+   "patched_sha256": "56a507da8a3dfc861b3b5e76d735604894639bd7338087945b79462e7e82bb73",
+   "size": 7616,
+   "pristine_sha256": "c15643985ff432adb4cf7dfc6a884737d5f1d36432b75428f9e8d0604bfbce9e"
+  }
+ }
+}

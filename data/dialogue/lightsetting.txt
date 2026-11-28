@@ -1,0 +1,14 @@
+*lightsettingkari1
+@INFO
+简易光照设置。<[整体亮度],[房间照明],[取消],directional,heyashomei,>
+
+*directional
+@INFO
+变更房间的整体亮度。<[普通],[稍亮],[明亮],[昏暗],*i0,*i1,*i2,*im1>
+
+*heyashomei
+@INFO
+变更房间照明的亮度。
+目前还是临时功能，只在旅店内部和实验场内部生效。<[默认],[减半],[关闭],*typea,*typeb,*typec>
+
+

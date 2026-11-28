@@ -1,0 +1,8 @@
+*gameover
+@<color=yellow>信息</color> 
+<color=yellow>在你逃出地下或游戏结束前，这扇门不能使用。</color>
+
+*akirame
+@<color=yellow>信息</color> 
+<color=yellow>你要放弃攻略这个区域吗？
+（事件进度会重置到在见到莉泽丝之前）</color><[不放弃],[放弃],,*yes>

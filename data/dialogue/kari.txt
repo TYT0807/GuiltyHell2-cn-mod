@@ -1,0 +1,19 @@
+*tokimodoshitest
+@<color=yellow>INFO</color>
+<color=yellow>将与「魔术指导官 吉尔里亚」再战。</color>
+<[是],[否],*yes,>
+
+*tokimodoshitest2
+@<color=yellow>INFO</color>
+<color=yellow>将与「魔树之精 米斯提娜」再战。</color>
+<[是],[否],*yes,>
+
+*tokimodoshitest3
+@<color=yellow>INFO</color>
+<color=yellow>将与「山贼骑士 沃尔提斯」再战。</color>
+<[是],[否],*yes,>
+
+*tokimodoshitest4
+@<color=yellow>INFO</color>
+<color=yellow>将与「哈蒂鲁司教 梅内拉奥斯」再战。</color>
+<[是],[否],*yes,>

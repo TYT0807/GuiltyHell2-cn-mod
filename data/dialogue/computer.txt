@@ -1,0 +1,24 @@
+*check
+@终端
+白之女神 爱莉
+数据提取中
+@
+神名: 白之女神
+活动预定: 152年后
+负责地域: 哈蒂鲁
+@ 
+不进行魔力回复、以及记忆消除。
+……。
+@ 
+发生错误。紧急停止中。
+
+*terminal
+@终端
+请, 输入指令.
+<[爱莉的信息],[使用灵魂卡],check,usecard@hasitem^card_lafran>
+<[放弃],[色诱],[揍飞],,temptation1@s:hasskill_temptation,naguru1@s:karma_dst_40>
+*usecard
+@终端
+请插入『卡片』。
+<[拉弗兰的卡片],[取消],*lafran@hasitem^card_lafran,>
+

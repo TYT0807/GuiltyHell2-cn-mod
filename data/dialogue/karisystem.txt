@@ -1,0 +1,11 @@
+*yorutogijoyosei
+@<color=yellow>INFO</color>
+<color=yellow>这一带还在施工中，抱歉。</color>
+@
+<color=yellow>与爱莲诺鲁的再战可以在白天（这里）的斗技场进行。</color>
+@
+<color=yellow>另外，这是给在Part.39之前打倒过爱莲诺鲁的人的说明。</color>
+@
+<sm=image,eleasetsumei><color=yellow>白天去碉堡的屋顶，就能看到打倒爱莲诺鲁之后的事件。</color>
+@
+<color=yellow>看过这个事件后，夜晚的希龙也能使用传送了！</color>

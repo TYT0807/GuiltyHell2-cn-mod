@@ -1,0 +1,10 @@
+*eventtest1
+@<color=yellow>INFO</color>
+<color=yellow>原本这里计划要发生一段事件。</color>
+@
+<color=yellow>像与同伴NPC并肩作战的系统之类，比看上去要花费多得多的时间，结果没有余力把已经做好的巨人战事件加进来。</color>
+@
+<color=yellow>原本是布兰并肩作战的事件，这次就先让你能从这里召唤布兰。</color>
+@
+<color=yellow>要召唤布兰吗？</color>
+<[是],[否],*summonblanc,>

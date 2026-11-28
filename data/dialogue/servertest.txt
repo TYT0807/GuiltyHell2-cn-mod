@@ -1,0 +1,3 @@
+*testmes1
+@lafran
+<sprite=0><sprite=0><sprite=0><sprite=0>

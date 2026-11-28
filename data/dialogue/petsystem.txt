@@ -1,0 +1,9 @@
+*pet
+@ 
+霍格看起来很有精神。<loadoptions:pet>
+
+*setsumei
+@<color=yellow>信息</color>
+<color=yellow>蹲下（Ctrl）可以抚摸它。</color>
+@
+<color=yellow>想放它走的时候，拜托利库就能和它告别。</color>

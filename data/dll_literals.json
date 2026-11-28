@@ -1,0 +1,405 @@
+{
+ "_comment": "ordered #US-heap string edits, replayed in this order by the installer",
+ "rows": [
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "(未発見のクエスト有)",
+   "to": "(尚存在未发现的委托)"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "(クエストサーチモード)",
+   "to": "(委托搜索模式正在运行)"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "(進行中のクエスト無し)",
+   "to": "(当前没有进行中的委托)"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "転移先",
+   "to": "传送点"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "思い出",
+   "to": "回忆录"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "なし",
+   "to": "无 "
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "預ける金額:",
+   "to": "要存入金额:"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "決定",
+   "to": "决定"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "広域表示: ",
+   "to": "广域显示: "
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "No Name",
+   "to": "未命名    "
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "{0}のレベルは最大。 ({1})",
+   "to": "{0}的等级已达上限。 ({1})"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "{0}は{1}に興奮している！",
+   "to": "{0}对{1}变得兴奋起来了！"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "アイリは山賊たちに誘拐されてしまった……",
+   "to": "爱莉就这样被那群山贼们强行绑架带走了……"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "聖なる力がアイリを護る...",
+   "to": "神圣之力正在守护着爱莉..."
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "聖なる護りは発動しない...",
+   "to": "神圣的守护之力没有发动..."
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "アイリのAPが1上昇した。",
+   "to": "爱莉的AP数值上升了1点。"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "これ以上増えない。",
+   "to": "已经无法再增加了。"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "アクセサリー装備枠が増えた。",
+   "to": "饰品装备栏位已经增加了一个。"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "クラスレベルは現在3まで",
+   "to": "职业等级目前的上限为3级"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "敵をクリアしました.",
+   "to": "敌人已经全部清除了。"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "敵を停止します.",
+   "to": "敌人停止行动了。"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "今は作動しません。",
+   "to": "现在暂时无法启动。"
+  },
+  {
+   "pass": "patch_assembly_ui.py",
+   "from": "まだこの先ができていません...",
+   "to": "这之后的内容目前还没有完成..."
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "ON",
+   "to": "开启"
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "OFF",
+   "to": "已关闭"
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "Max",
+   "to": "已满级"
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "Exp",
+   "to": "经验值"
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "Master",
+   "to": "已精通（满）"
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "Remain ",
+   "to": "剩余所需值: "
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "AP Cost: ",
+   "to": "消耗AP点数为: "
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "Requires: CP2",
+   "to": "需要内容包CP2才可使用 "
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "No Content Pack.",
+   "to": "未检测到任何已安装的内容包。  "
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "Avility: ",
+   "to": "装备能力值如下: "
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "[M] Minimap",
+   "to": "[M] 小地图显示模式"
+  },
+  {
+   "pass": "patch_assembly_ui2.py",
+   "from": "[M] Minimap ",
+   "to": "[M] 小地图显示模式："
+  },
+  {
+   "pass": "revert_anim_strings.py",
+   "from": "已精通（满）",
+   "to": "Master"
+  },
+  {
+   "pass": "revert_anim_strings.py",
+   "from": "经验值",
+   "to": "Exp"
+  },
+  {
+   "pass": "patch_assembly_ui3.py",
+   "from": "Push \"R\" key.",
+   "to": "按下“R”键即可继续游戏。"
+  },
+  {
+   "pass": "patch_assembly_ui3.py",
+   "from": " or Cast <color=cyan>\"Resurrection\"</color> !!",
+   "to": " 或者你也可以吟诵<color=cyan>“复生”</color>技能，即可原地满血复活！！"
+  },
+  {
+   "pass": "patch_assembly_ui3.py",
+   "from": "Cast <color=cyan>\"Resurrection\"</color> !!",
+   "to": "请立刻吟诵<color=cyan>“复生”</color>技能，即可原地满血复活！！"
+  },
+  {
+   "pass": "patch_assembly_ui3.py",
+   "from": "<i>- Game Over - </i>\n<i><size=20>",
+   "to": "<i>-   游戏结束   -  </i>\n<i><size=20>"
+  },
+  {
+   "pass": "patch_assembly_ui3.py",
+   "from": "MAX",
+   "to": "已满级"
+  },
+  {
+   "pass": "patch_assembly_ui4.py",
+   "from": "炎",
+   "to": "火"
+  },
+  {
+   "pass": "patch_assembly_ui4.py",
+   "from": "EXP: ",
+   "to": "经验值: "
+  },
+  {
+   "pass": "patch_assembly_ui4.py",
+   "from": "LV ",
+   "to": "等级 "
+  },
+  {
+   "pass": "patch_assembly_ui4.py",
+   "from": "LV",
+   "to": "等级"
+  },
+  {
+   "pass": "patch_assembly_ui4.py",
+   "from": "Lv",
+   "to": "等级"
+  },
+  {
+   "pass": "patch_assembly_ui5.py",
+   "from": "このイベントまで時間を戻します\n",
+   "to": "确定要把时间倒回到这个事件吗？\n"
+  },
+  {
+   "pass": "patch_assembly_ui5.py",
+   "from": " *未実装",
+   "to": " *未实装"
+  },
+  {
+   "pass": "patch_assembly_ui6.py",
+   "from": "error (ゲームが停止したためリセット)",
+   "to": "错误 (检测到游戏没有响应，已自动重置场景)"
+  },
+  {
+   "pass": "patch_assembly_ui6.py",
+   "from": "ゴグがいない",
+   "to": "歌格玛不在场"
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Configurable In-Game Only",
+   "to": "仅能在游戏内更改                 "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "(Empty)",
+   "to": "（空）    "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "(Old Version)",
+   "to": "（旧版本）        "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "To Be Continued...",
+   "to": "未完待续……            "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Currently unavailable...",
+   "to": "当前无法使用……                "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Incorrect password.",
+   "to": "密码不正确。             "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "The password is incorrect.",
+   "to": "密码不正确。                    "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "This password is currently invalid.",
+   "to": "该密码目前无效。                           "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "The 'Summon Anywhere' mode is already activated.",
+   "to": "「随处召唤」模式已经启用。                                   "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "You cannot save during this mode.",
+   "to": "该模式下无法保存。                        "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Condom Preparation: ",
+   "to": "避孕套准备:              "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Uterine Barrier:  ",
+   "to": "子宫结界:             "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "*-- Sorry, this feature is not yet implemented.",
+   "to": "*-- 该功能尚未实装，抱歉。                                "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Unknown Animation",
+   "to": "未知动画名称           "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "All Files",
+   "to": "所有文件     "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": " (Max)",
+   "to": "（最大）  "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Day. ???:",
+   "to": "天数 ???   "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Day. ",
+   "to": "天数   "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Animation can be selected with the menu key (Enter).",
+   "to": "可以用菜单键（Enter）选择要播放的动画。                              "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "(none)",
+   "to": "（无）   "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Killed by ",
+   "to": "败于        "
+  },
+  {
+   "pass": "patch_assembly_ui7.py",
+   "from": "Looks good!",
+   "to": "确认无误！      "
+  },
+  {
+   "pass": "patch_assembly_ui8.py",
+   "from": "正常位",
+   "to": "传教士"
+  },
+  {
+   "pass": "patch_assembly_ui8.py",
+   "from": "ぽんぽこ ",
+   "to": "调试信息 "
+  },
+  {
+   "pass": "patch_assembly_ui8.py",
+   "from": "<size=70%>(debug)\r\n{0}\r\n膣開発度: {1}p</size>",
+   "to": "<size=70%>(debug)\r\n{0}\r\n阴道开发度:{1}p</size>"
+  },
+  {
+   "pass": "_r26_fix_hh_day.py",
+   "from": "天数 ???   ",
+   "to": "天数不明 ??? "
+  },
+  {
+   "pass": "_r26_fix_hh_day.py",
+   "from": "天数   ",
+   "to": "已过天数 "
+  },
+  {
+   "pass": "_r65_patch_dlg.py",
+   "from": "コンテンツパックをインストールするフォルダを選択してください。",
+   "to": "请选择存放要安装的内容包（Content Pack）的文件夹。"
+  },
+  {
+   "pass": "_r65_patch_dlg.py",
+   "from": ".gh2pファイルを選択してください。",
+   "to": "请选择一个要安装的 .gh2p 文件。"
+  }
+ ]
+}

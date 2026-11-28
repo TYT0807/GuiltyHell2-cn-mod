@@ -1,0 +1,13 @@
+*noname
+@ 
+这个婴儿还没有名字。<result=onclose:name>
+
+*junyu1
+@ 
+<temp:babyname>好像肚子饿了。
+<[喂奶],[什么都不做],*nurse,>
+
+*
+@
+暴风出现。
+向前走会遇见翼僧

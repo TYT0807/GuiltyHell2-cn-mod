@@ -1,0 +1,3 @@
+*testmes1
+@nikita
+测试<sprite=0><sprite=0><sprite=0>

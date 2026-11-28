@@ -1,0 +1,3 @@
+*babybed
+@ 
+<temp:babyname>
