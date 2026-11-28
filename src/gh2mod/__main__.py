@@ -49,7 +49,7 @@ def _confirm(log, info):
     log.say("")
     log.say("  目标: %s" % info["root"])
     log.say("  会先备份到: %s" % os.path.join(info["root"], BACKUP_DIRNAME))
-    log.say("  改动内容: 剧本对白、文本表、程序内标签与图鉴/小地图修复。存档不动。")
+    log.say("  改动内容: 剧本对白、文本表、程序内标签与图鉴/小地图修复；另外用你自己游戏里的原图现场重绘 22 张带字图片。存档不动。")
     ans = _read_line(log, "确认对上面这个目录开始安装？输入 y 开始，其他任意输入取消 [y/N] > ")
     return (ans or "").strip().lower() in ("y", "yes", "是")
 
@@ -193,6 +193,7 @@ def cmd_install(args, log, data_dir, app_dir):
         ("剧本对白 Messages/Chinese_s", steps.step_dialogue),
         ("数据库文本表 chinese_s_*", steps.step_bundles),
         ("程序内标签 + 图鉴/页签/小地图修复", lambda *a: steps.step_assembly(*a, app_dir=app_dir)),
+        ("图里烤死的文字与帮助插图（现场重绘）", steps.step_art),
     ]
     done = 0
     for title, fn in plan:
@@ -229,6 +230,7 @@ def _bail_out(game, store, baseline, log):
     except Exception as e:
         log.fail("自动还原失败: %s" % e)
         log.say("请手动双击 restore.bat；它会把 %s 里的备份原样写回。" % os.path.join(game.root, "MOD-backup"))
+    steps.prune_art_dirs(game, log)
 
 
 def cmd_restore(args, log, data_dir, app_dir):
@@ -241,6 +243,7 @@ def cmd_restore(args, log, data_dir, app_dir):
     stale = sweep_tmp(game.root)
     if stale:
         log.say("顺带清掉 %d 个残留临时文件" % stale)
+    steps.prune_art_dirs(game, log)
     if n:
         log.ok("游戏文件已回到安装前的状态（存档不受影响）")
     return 0 if n else 1
@@ -264,6 +267,10 @@ def cmd_status(args, log, data_dir, app_dir):
             log.fail("程序集: 被其他改动过，sha256=%s" % cur[:16])
     helper = os.path.join(game.managed, "GH2EncyTabs.dll")
     log.ok("辅助模块: %s" % ("已安装" if os.path.isfile(helper) else "未安装"))
+    for d in steps.ART_DIRS:
+        p = os.path.join(game.root, d)
+        n = len([f for f in os.listdir(p) if f.lower().endswith(".png")]) if os.path.isdir(p) else 0
+        log.ok("重绘图片 %s/: %d 张" % (d, n))
     store = BackupStore(game, log)
     log.ok("备份文件: %d 个" % len(store.data.get("files", {})))
     return 0

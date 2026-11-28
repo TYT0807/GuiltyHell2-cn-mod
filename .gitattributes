@@ -16,3 +16,5 @@
 *.unity3d binary
 *.png   binary
 *.zip   binary
+# `* -text` above already stops git touching bytes; this keeps the font out of diffs too
+*.otf   binary

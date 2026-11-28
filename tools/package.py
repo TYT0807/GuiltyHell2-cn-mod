@@ -6,12 +6,13 @@ so nobody has to install anything:
 
   GuiltyHell2Mod/
     install.bat  restore.bat  README.md  LICENSE  NOTICE
-    data/      tables/ dialogue/ dll_literals.json known_good.json
+    data/      tables/ dialogue/ art/ dll_literals.json known_good.json
+    docs/      CHANGES.md FORMATS.md
     src/gh2mod/  the installer sources
     app/       gh2il.exe  GH2EncyTabs.dll  runtime/
 
 Dev-only inputs are cached under the work folder (tools/dev_paths.json -> "cache"):
-python-3.12.8-embed-amd64.zip and a `pip --target` tree holding UnityPy.
+python-3.12.8-embed-amd64.zip and a `pip --target` tree holding UnityPy, numpy and opencv.
 
 Run with the dev venv interpreter:  python tools/package.py
 """
@@ -31,7 +32,12 @@ sys.path.insert(0, HERE)
 from build_data import GAME, WORK, sha  # noqa: E402
 
 PY_ZIP_URL = "https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip"
-UNITYPY_SPEC = "UnityPy==1.25.4"
+# UnityPy reads the player's own .assets; opencv erases the baked glyphs. The
+# install-time art step (src/gh2mod/artgen.py) cannot run without both, and
+# opencv-python-headless drags in the numpy that cv2 and artgen both need.
+# opencv 5.0.0.93 is the exact build the 115 repaint regions were checked against.
+DEPS = ["UnityPy==1.25.4", "opencv-python-headless==5.0.0.93"]
+MARKERS = ["UnityPy", "cv2"]
 # entries the embeddable runtime needs so that `-m gh2mod` and `import UnityPy` both resolve
 PTH = "python312.zip\n.\n..\\..\\src\nLib\\site-packages\n\nimport site\n"
 
@@ -40,6 +46,11 @@ DIST = os.path.join(REPO, "dist")
 STAGE = os.path.join(DIST, "GuiltyHell2Mod")
 TOP = ["install.bat", "restore.bat", "README.md", "LICENSE", "NOTICE"]
 SKIP_DIRS = ("__pycache__", "bin", "Include", "Scripts")
+# opencv's video-capture backend: 30 MB of ffmpeg that nothing here calls. cv2
+# loads it lazily from VideoCapture, so every op the art step uses (inpaint,
+# medianBlur, dilate, GaussianBlur, cvtColor) works without it - verified before
+# this line was added.
+PRUNE_SUBSTR = ("opencv_videoio_ffmpeg",)
 
 
 def fetch_runtime():
@@ -58,14 +69,18 @@ def fetch_runtime():
 
 def fetch_packages():
     sp = os.path.join(CACHE, "sp")
-    if not os.path.isdir(os.path.join(sp, "UnityPy")):
-        if not os.path.isdir(sp):
-            os.makedirs(sp)
-        sys.stdout.write("installing %s into %s ...\n" % (UNITYPY_SPEC, sp))
+    if not os.path.isdir(sp):
+        os.makedirs(sp)
+    missing = [d for d, m in zip(DEPS, MARKERS) if not os.path.isdir(os.path.join(sp, m))]
+    if missing:
+        sys.stdout.write("installing %s into %s ...\n" % (" ".join(missing), sp))
         p = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--no-warn-script-location",
-                            "--no-compile", "--target", sp, UNITYPY_SPEC], capture_output=True, text=True)
+                            "--no-compile", "--target", sp] + missing, capture_output=True, text=True)
         if p.returncode != 0:
             raise SystemExit("pip failed:\n" + (p.stderr or p.stdout)[-1500:])
+        still = [m for m in MARKERS if not os.path.isdir(os.path.join(sp, m))]
+        if still:
+            raise SystemExit("pip reported success but %s is still missing from %s" % (still, sp))
     return sp
 
 
@@ -81,6 +96,8 @@ def copy_tree(src, dst):
         for f in files:
             if f.endswith((".pyc", ".pyo")):
                 continue
+            if any(s in f for s in PRUNE_SUBSTR):
+                continue
             shutil.copy2(os.path.join(root, f), os.path.join(out, f))
 
 
@@ -93,6 +110,9 @@ def build_stage():
             raise SystemExit("missing top-level file: " + f)
         shutil.copy2(os.path.join(REPO, f), os.path.join(STAGE, f))
     copy_tree(os.path.join(REPO, "data"), os.path.join(STAGE, "data"))
+    # README links to docs/CHANGES.md and the tree diagram promises it, so the offline
+    # copy of the package has to actually carry it
+    copy_tree(os.path.join(REPO, "docs"), os.path.join(STAGE, "docs"))
     copy_tree(os.path.join(REPO, "src", "gh2mod"), os.path.join(STAGE, "src", "gh2mod"))
 
     app = os.path.join(STAGE, "app")
@@ -117,8 +137,9 @@ def build_stage():
 
 def smoke(rt):
     """The shipped interpreter must be able to import both dependencies and our own package."""
-    code = ("import sys, UnityPy, gh2mod.steps, gh2mod.usheap;"
-            "print(sys.version.split()[0], UnityPy.__version__, len(gh2mod.steps.__file__) > 0)")
+    code = ("import sys, UnityPy, numpy, cv2, gh2mod.steps, gh2mod.usheap, gh2mod.artgen;"
+            "print(sys.version.split()[0], UnityPy.__version__, numpy.__version__,"
+            " cv2.__version__, len(gh2mod.steps.__file__) > 0)")
     p = subprocess.run([os.path.join(rt, "python.exe"), "-c", code], capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
     if p.returncode != 0:

@@ -1,0 +1,422 @@
+[
+ {
+  "asset": "OBJ_ミレーのカジノ",
+  "container": "sharedassets110",
+  "regions": [
+   {
+    "blur": 0.6,
+    "box": [
+     476,
+     520,
+     744,
+     570
+    ],
+    "clip": [
+     468,
+     519,
+     756,
+     574
+    ],
+    "cn": "赌场",
+    "expand": 26,
+    "expand_y": 0,
+    "feather": 4,
+    "grow": 120,
+    "method": "flatten",
+    "strength": 1.0
+   }
+  ]
+ },
+ {
+  "asset": "OBJ_ミレーの建物11",
+  "container": "sharedassets110",
+  "regions": [
+   {
+    "box": [
+     251,
+     734,
+     291,
+     755
+    ],
+    "clip": [
+     255,
+     738,
+     286,
+     750
+    ],
+    "cn": "酒吧",
+    "method": "band",
+    "pad": 2
+   },
+   {
+    "box": [
+     325,
+     731,
+     578,
+     755
+    ],
+    "clip": [
+     325,
+     733,
+     570,
+     755
+    ],
+    "cn": "广场咖啡馆 烟草",
+    "method": "band",
+    "pad": 2
+   }
+  ]
+ },
+ {
+  "asset": "OBJ_ミレーの建物16",
+  "container": "sharedassets110",
+  "regions": [
+   {
+    "box": [
+     213,
+     1027,
+     372,
+     1056
+    ],
+    "clip": [
+     216,
+     1032,
+     367,
+     1050
+    ],
+    "cn": "河边药房",
+    "method": "band",
+    "pad": 2
+   }
+  ]
+ },
+ {
+  "asset": "OBJ_ミレーの建物9",
+  "container": "sharedassets110",
+  "regions": [
+   {
+    "box": [
+     654,
+     686,
+     834,
+     705
+    ],
+    "clip": [
+     650,
+     686,
+     838,
+     705
+    ],
+    "cn": "书店·文具·报刊",
+    "grow": 120,
+    "method": "band",
+    "pad": 2
+   }
+  ]
+ },
+ {
+  "asset": "ojigi_airi_eiji1",
+  "container": "sharedassets9",
+  "regions": [
+   {
+    "box": [
+     11,
+     15,
+     390,
+     47
+    ],
+    "clip": [
+     12,
+     19,
+     385,
+     47
+    ],
+    "cn": "感谢你的支持！",
+    "color": [
+     249,
+     108,
+     148
+    ],
+    "method": "alpha",
+    "pad": 4,
+    "stroke": 2,
+    "stroke_color": [
+     255,
+     255,
+     255
+    ]
+   }
+  ]
+ },
+ {
+  "asset": "raberu_comp",
+  "container": "resources",
+  "regions": [
+   {
+    "box": [
+     6,
+     6,
+     126,
+     29
+    ],
+    "clip": [
+     6,
+     6,
+     123,
+     29
+    ],
+    "cn": "完成",
+    "color": [
+     250,
+     168,
+     58
+    ],
+    "method": "alpha",
+    "pad": 3,
+    "stroke": 2,
+    "stroke_color": [
+     255,
+     250,
+     236
+    ]
+   }
+  ]
+ },
+ {
+  "asset": "sactx-0-512x256-DXT5-NumberAtlas-16cbbc68",
+  "container": "resources",
+  "regions": [
+   {
+    "box": [
+     12,
+     106,
+     254,
+     178
+    ],
+    "clip": [
+     12,
+     106,
+     254,
+     178
+    ],
+    "cn": "暴击!!",
+    "color": [
+     226,
+     226,
+     231
+    ],
+    "grow": 0,
+    "method": "alpha",
+    "stroke": 3,
+    "stroke_color": [
+     16,
+     16,
+     20
+    ]
+   },
+   {
+    "box": [
+     0,
+     176,
+     256,
+     256
+    ],
+    "clip": [
+     0,
+     176,
+     256,
+     256
+    ],
+    "cn": "未命中!!",
+    "color": [
+     132,
+     152,
+     182
+    ],
+    "grow": 0,
+    "method": "alpha",
+    "stroke": 3,
+    "stroke_color": [
+     16,
+     16,
+     20
+    ]
+   }
+  ]
+ },
+ {
+  "asset": "仮置き工事中1",
+  "container": "sharedassets5",
+  "regions": [
+   {
+    "box": [
+     116,
+     0,
+     219,
+     38
+    ],
+    "clip": [
+     122,
+     4,
+     212,
+     33
+    ],
+    "cn": "施工中",
+    "method": "fill",
+    "pad": 2
+   },
+   {
+    "box": [
+     0,
+     38,
+     343,
+     75
+    ],
+    "clip": [
+     4,
+     41,
+     341,
+     71
+    ],
+    "cn": "施工进行中",
+    "dil": 2,
+    "method": "median",
+    "pad": 2
+   }
+  ]
+ },
+ {
+  "asset": "文字_AREA TEST",
+  "container": "sharedassets23",
+  "regions": [
+   {
+    "box": [
+     12,
+     12,
+     145,
+     36
+    ],
+    "clip": [
+     12,
+     12,
+     145,
+     36
+    ],
+    "cn": "区域测试",
+    "color": [
+     244,
+     244,
+     244
+    ],
+    "method": "alpha",
+    "pad": 2
+   }
+  ]
+ },
+ {
+  "asset": "文字_BOSS TEST",
+  "container": "sharedassets23",
+  "regions": [
+   {
+    "box": [
+     13,
+     12,
+     145,
+     36
+    ],
+    "clip": [
+     13,
+     12,
+     145,
+     36
+    ],
+    "cn": "首领测试",
+    "color": [
+     244,
+     244,
+     244
+    ],
+    "method": "alpha",
+    "pad": 2
+   }
+  ]
+ },
+ {
+  "asset": "文字_SAVE ROOM",
+  "container": "sharedassets23",
+  "regions": [
+   {
+    "box": [
+     11,
+     12,
+     144,
+     36
+    ],
+    "clip": [
+     11,
+     12,
+     144,
+     36
+    ],
+    "cn": "保存室",
+    "color": [
+     244,
+     244,
+     244
+    ],
+    "method": "alpha",
+    "pad": 2
+   }
+  ]
+ },
+ {
+  "asset": "文字_SHORT CUT 魔女協会地下",
+  "container": "sharedassets23",
+  "regions": [
+   {
+    "box": [
+     11,
+     12,
+     144,
+     36
+    ],
+    "clip": [
+     11,
+     12,
+     144,
+     36
+    ],
+    "cn": "近路",
+    "color": [
+     244,
+     244,
+     244
+    ],
+    "method": "alpha",
+    "pad": 2
+   },
+   {
+    "box": [
+     23,
+     42,
+     129,
+     58
+    ],
+    "clip": [
+     23,
+     42,
+     129,
+     58
+    ],
+    "cn": "魔女协会地下",
+    "color": [
+     244,
+     244,
+     244
+    ],
+    "method": "alpha",
+    "pad": 2
+   }
+  ]
+ }
+]

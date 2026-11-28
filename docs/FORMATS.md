@@ -77,6 +77,34 @@
 - 资源包那一侧不做哈希闸门，只看实际键值差异——因为官方更新和玩家装过的版本都会让哈希漂移，
   按内容判断更准，也天然幂等。
 
+## `data/art/baked.json` 与 `data/art/help.json`
+
+图里画死的文字的重绘配方。**不含任何游戏像素，也不含任何从游戏里抄出来的文案**——只有贴图/Sprite
+的**资源名**、我们量出来的矩形、擦除方式，和我们写上去的中文。资源名是索引，本身可能是日文
+（`OBJ_ミレーのカジノ`、`仮置き工事中1`），和 `data/tables` 的键、`data/dialogue` 的文件名同一类：
+它只用来在**你自己那份游戏**的 `.assets` 里定位对象，不会上屏。像素在安装时从玩家自己那份 `.assets` 里读
+（`src/gh2mod/artgen.py`），产物写到游戏根目录的 `_tex_cn/`、`_help_cn/`。
+
+```json
+[ { "asset": "raberu_comp", "container": "sharedassets23",
+    "regions": [ { "box": [x0, y0, x1, y1], "clip": [x0, y0, x1, y1],
+                   "cn": "魔女协会地下", "method": "alpha", "pad": 2 } ] } ]
+```
+
+- `baked.json` 用 `asset`（贴图名，运行期 `BakedTextFixer` 按同名 PNG 匹配）；
+  `help.json` 用 `sprite` + `width`/`height`（帮助插图是 Sprite，同名不同尺寸的 `resurrection1`
+  靠尺寸区分，缺尺寸闸门就会把书页糊到图标上），`container` 默认 `resources`。
+- `box` 是取字色/算墨迹掩膜的范围，`clip` 是真正擦除并填入中文的范围；两者不给同一个框是为了
+  让采样避开描边。`clip` 在建配方时已经算死，安装期不再需要任何几何文件。
+- `method` 是擦除模型，五种各对应一类底图：`alpha`（字是独立 alpha 通道）、`band`（纯色底横条）、
+  `fill`（整块填充色）、`flatten`（按行剖面重建底色）、`median`（中值底 + cv2 inpaint）。
+  每个区域都显式带 `method`，代码里没有"默认值"，所以配方改了不会静默换算法。
+- 其余键是排版微调，全部可选：`color`/`stroke`/`stroke_color`/`pad`/`grow`/`dil`/`radius`/
+  `alpha_thr`/`expand`/`expand_y`/`strength`/`blur`/`feather`/`seed`。`seed` 只影响 `flatten`
+  的噪点，写死是为了第二次安装产出的字节和第一次一样（幂等）。
+- 字体是 `data/art/font.otf`（思源宋体的子集，OFL-1.1，许可证在 `data/art/OFL.txt`）。
+  区域里出现的新汉字必须先补进子集，否则 `fit_font` 会画出豆腐块。
+
 ## `MOD-backup/manifest.json`（装完之后生成在游戏目录里）
 
 ```json

@@ -7,6 +7,8 @@ The point is that the installer should fail *before* it has modified anything, w
 player can act on, rather than failing halfway through a 6 MB dll overwrite.
 """
 import ctypes
+import io
+import json
 import os
 import shutil
 import subprocess
@@ -146,6 +148,28 @@ def _table_names(data_dir):
     return [n[:-5] for n in sorted(os.listdir(d)) if n.endswith(".json")]
 
 
+def _art_names(data_dir):
+    """[(dir, png)] for the images step_art would generate.
+
+    Read out of the recipes rather than hardcoded, so the preflight count cannot drift
+    away from what the install really writes."""
+    out = []
+    for fname, key, folder in (("baked.json", "asset", "_tex_cn"), ("help.json", "sprite", "_help_cn")):
+        p = os.path.join(data_dir, "art", fname)
+        if not os.path.isfile(p):
+            continue
+        try:
+            with io.open(p, encoding="utf-8-sig") as f:
+                rows = json.load(f)
+        except (OSError, ValueError):
+            continue
+        for d in rows if isinstance(rows, list) else []:
+            name = d.get(key)
+            if name:
+                out.append((folder, name + ".png"))
+    return out
+
+
 def plan_targets(game, data_dir):
     """(modify, add, dirs): files that exist and would be overwritten, files that would be created,
     and directories that must accept new files."""
@@ -173,7 +197,24 @@ def plan_targets(game, data_dir):
                     continue
                 p = os.path.join(game.messages_dir, name)
                 (modify if os.path.isfile(p) else add).append(p)
+    art = _art_names(data_dir)
+    if art:
+        add += [os.path.join(game.root, folder, name) for folder, name in art]
+        dirs += [os.path.join(game.root, f) for f in sorted({folder for folder, _ in art})]
     return modify, add, dirs
+
+
+def art_readiness(data_dir):
+    """Warn, never fail: the repainted bitmaps are the least essential layer, and both
+    the recipe folder and the image libraries can be absent without breaking the text."""
+    if not os.path.isdir(os.path.join(data_dir, "art")):
+        return ["这个安装包里没有 data/art/，图里烤死的文字不会处理（对白、文本表、界面照装）。"]
+    try:
+        import numpy  # noqa: F401
+        import cv2  # noqa: F401
+    except Exception as e:
+        return ["内嵌运行时缺少 numpy/opencv（%s），图内文字重绘会跳过，游戏保留原图。" % e]
+    return []
 
 
 def estimate_bytes(modify):
@@ -238,6 +279,7 @@ def preflight(game, data_dir, store, log):
                      % (tmp_free / 1048576.0, MIN_TMP_FREE / 1048576.0))
 
     warn.extend(suspicious_location(game.root))
+    warn.extend(art_readiness(data_dir))
     if os.name == "nt":
         try:
             if sys.getwindowsversion().major < 10:

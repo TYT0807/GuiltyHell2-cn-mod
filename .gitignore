@@ -25,6 +25,11 @@ app/fonts/
 *.ttf
 MOD-backup/
 
+# The one exception, and it is not a game file: the Source Han Serif subset the
+# install-time repaint draws with (OFL-1.1, licence in data/art/OFL.txt). tools/check_repo.py
+# refuses to let anything else through, and refuses this too if the licence goes missing.
+!data/art/font.otf
+
 # local scratch
 *.log
 _tmp/

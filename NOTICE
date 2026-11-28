@@ -11,10 +11,39 @@ This repository contains only material that we authored ourselves:
   that already exist in the player's own copy.
 
 It contains **no part of the game**: no executable, no DLL taken from the game, no
-asset bundle, no texture, no model, no audio, no font asset, and no copied game
-script text. Everything the mod produces is generated on the player's own machine,
-from the player's own copy of the game, and every file it touches is backed up
-beforehand so it can be restored byte-for-byte.
+asset bundle, no texture, no model, no audio, no font taken from the game, and no
+copied game script text. Everything the mod produces is generated on the player's
+own machine, from the player's own copy of the game, and every file it touches is
+backed up beforehand so it can be restored byte-for-byte.
+
+The single binary this repository carries is `data/art/font.otf`, a subset of Adobe
+Source Han Serif — an open typeface, not a game asset — described below.
+
+## The repainted bitmaps (`data/art/`)
+
+Some words in this game are not text at all: town signage, the construction
+placard, the ending card, the battle damage numbers and the help-manual
+illustrations have their letters drawn into the artwork. Changing a string table
+cannot move them, so the images have to be redrawn.
+
+We do not ship those images, and we do not ship the wording drawn on them.
+`data/art/baked.json` and `data/art/help.json` hold only what *we* worked out:
+which texture each repaint targets (by the game's internal resource name --
+those names are sometimes Japanese, and they work as an index the same way the
+keys in `data/tables/` and the filenames in `data/dialogue/` do), the pixel
+rectangle of each word, the erase method for that rectangle, and the Chinese
+string we wrote for it. At install time
+`src/gh2mod/artgen.py` reads the original textures out of the player's own
+`.assets`, applies those recipes, and writes `_tex_cn/` and `_help_cn/` next to the
+game executable; the game's own loader then swaps them in. If that step cannot run
+— an unsupported build, a missing library — the install reports it, leaves the
+original pictures alone, and every other part of the mod still applies.
+
+The font used for the redraw is **Source Han Serif** (Adobe), © Adobe System
+Incorporated, licensed under the **SIL Open Font License 1.1**
+(scripts.sil.org/OFL). `data/art/OFL.txt` is its licence text, unmodified, and
+`data/art/font.otf` is a subset of it cut down to the glyphs the Chinese strings
+actually need. No font file from the game is used or redistributed.
 
 ## Third-party components in the release zip
 
@@ -26,6 +55,8 @@ nothing else installed. None of it is modified by us.
 | CPython 3.12.8 (embeddable) | PSF / Python Software Foundation License | python.org |
 | UnityPy 1.25.4 | MIT | github.com/K076/UnityPy |
 | Pillow 13.0.0 | MIT-CMU (HPND) | python-pillow.org |
+| numpy 2.5.5 | BSD-3-Clause | github.com/numpy/numpy |
+| opencv-python-headless 5.0.0.93 | Apache-2.0 | github.com/opencv/opencv-python — used by the install-time repaint; its ffmpeg video backend is stripped from the zip, nothing here reads video |
 | archspec 0.2.8 | Apache-2.0 OR MIT | github.com/archspec/archspec |
 | astc_encoder_py 0.1.12 | MIT | github.com/K0lb3/astc-encoder-py |
 | attrs 26.1.0 | MIT | github.com/python-attrs/attrs |
@@ -62,9 +93,16 @@ The `readme.txt` shipped with the game carries this notice:
 
 We take that clause seriously rather than around it. It governs the work the
 author made, and this repository redistributes **none** of it: no executable,
-no dll, no bundle, no texture, no audio, no font, and no copied Japanese
-source text. What is published here is ours — the identifier→Chinese mappings,
-the Chinese script we wrote, and the installer code — released under MIT.
+no dll, no bundle, no texture, no audio, no font from the game, and no wording
+lifted out of the game to be put back on screen. The repaint recipes in
+`data/art/` store the game's internal resource *names* — Japanese identifiers
+used exactly like the keys in `data/tables/` and the filenames in
+`data/dialogue/`, as an index into the player's own files — together with pixel
+rectangles, an erase method, and Chinese we wrote ourselves. The wording baked
+into the artwork is never stored: the erase step is derived from coordinates and
+the underlying pixels, not from the original text. What is published is ours — the
+identifier→Chinese mappings, the Chinese script we wrote, the repaint recipes, and
+the installer code — released under MIT.
 
 We did **not** ask permission before starting this project. The author's
 contact details are printed at the bottom of that same `readme.txt`; the email

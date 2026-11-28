@@ -329,6 +329,63 @@ def step_assembly(game, data_dir, store, log, gate, app_dir=None):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# ---------------------------------------------------------------- baked art
+
+ART_DIRS = ("_tex_cn", "_help_cn")
+
+
+def step_art(game, data_dir, store, log, gate):
+    """Regenerate the repainted bitmaps from the textures in this very copy of the game.
+
+    The MOD cannot ship those images - they are the author's art with words drawn over
+    them - so `data/art/` carries only the recipe and the pixels are rebuilt here. Unlike
+    the other steps this one is allowed to fail: the art is the least essential layer, the
+    text and interface fixes stand without it, and every png is written atomically, so a
+    game we cannot read art from simply keeps its original pictures.
+
+    The runtime treats a missing folder as "nothing to swap" (BakedTextFixer/HelpImageFixer
+    check Directory.Exists), so leaving these two directories absent is a complete state.
+    """
+    art_dir = os.path.join(data_dir, "art")
+    if not os.path.isdir(art_dir):
+        log.say("  [?] data/art 不在包里 - 跳过图内文字重绘")
+        return 0
+    try:
+        from . import artgen
+    except Exception as e:
+        log.fail("图内文字重绘缺少依赖（numpy/opencv/Pillow），已跳过：%s" % e)
+        return 0
+    try:
+        n = artgen.generate(game, art_dir, log, store)
+    except Exception as e:
+        log.fail("图内文字重绘未完成（%s: %s），游戏会继续使用原始图片" % (type(e).__name__, e))
+        return 0
+    if n:
+        log.ok("art: %d 张图现场重绘完成（用你自己游戏里的原图，包里不含任何游戏图像）" % n)
+    return n
+
+
+def prune_art_dirs(game, log):
+    """Drop the generated folders once their pngs are gone - but only when they are empty,
+    so a directory the player put something in is never taken away."""
+    gone = 0
+    for name in ART_DIRS:
+        d = os.path.join(game.root, name)
+        if not os.path.isdir(d):
+            continue
+        try:
+            if not os.listdir(d):
+                os.rmdir(d)
+                gone += 1
+        except OSError:
+            pass
+    if gone:
+        log.ok("已移除生成的空目录 %d 个" % gone)
+    return gone
+
+
+# ---------------------------------------------------------------- helpers
+
 def _find_tool(roots, name):
     for d in roots:
         if not d or not os.path.isdir(d):

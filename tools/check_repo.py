@@ -19,6 +19,16 @@ SKIP_FILE = {"install-log.txt", "dev_paths.json"}
 OK_NOEXT = {"LICENSE", "NOTICE", ".gitignore", ".gitattributes"}
 MAX_BYTES = 2 * 1024 * 1024
 
+# One controlled exception to the binary ban: the subset font the install-time repaint
+# needs. It is Adobe Source Han Serif under the SIL Open Font License, cut down to the
+# glyphs our own Chinese strings use, and it may only ship while its licence text sits
+# beside it and says what it is. Nothing from the game ever qualifies for this list.
+LICENSED_ASSETS = {
+    "data/art/font.otf": {"max": 400 * 1024,
+                          "license": "data/art/OFL.txt",
+                          "marker": "SIL OPEN FONT LICENSE"},
+}
+
 PRIVACY = [
     # one or two backslashes: a python source literal writes "C:\\Users", prose writes "C:\Users".
     # Program Files is deliberately not here - naming the generic windows folder in advice text is
@@ -29,6 +39,24 @@ PRIVACY = [
     re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
 ]
 ALLOWED_EMAILLESS = re.compile(r"(?:^#|^\s*\*\*(?:发|联系))")
+
+
+def licensed_asset_problems(rel, size):
+    """The font is admitted only while it stays small and stays licensed."""
+    rule = LICENSED_ASSETS[rel]
+    out = []
+    if size > rule["max"]:
+        out.append("%s: %d bytes exceeds the %d KB cap set for the bundled font"
+                   % (rel, size, rule["max"] // 1024))
+    lp = os.path.join(ROOT, *rule["license"].split("/"))
+    if not os.path.isfile(lp):
+        out.append("%s: 随附字体缺少许可证文件 %s" % (rel, rule["license"]))
+        return out
+    with io.open(lp, "rb") as f:
+        text = f.read().decode("utf-8", "replace")
+    if rule["marker"] not in text:
+        out.append("%s: %s 里没有许可证标记 %r" % (rel, rule["license"], rule["marker"]))
+    return out
 
 
 def main():
@@ -42,6 +70,9 @@ def main():
             ext = os.path.splitext(name)[1].lower()
             size = os.path.getsize(full)
             scanned += 1
+            if rel in LICENSED_ASSETS:
+                problems += licensed_asset_problems(rel, size)
+                continue
             if ext in BAD_EXT:
                 problems.append("%s: refused extension %s (%d bytes) - a game/asset artifact may not be published" % (rel, ext, size))
                 continue

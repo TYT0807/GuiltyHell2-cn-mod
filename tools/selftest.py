@@ -248,6 +248,83 @@ def main():
     if os.path.isdir(bdir):
         shutil.rmtree(bdir, ignore_errors=True)
 
+    # f) the art recipes are read at install time with no game open, so their own
+    #    consistency has to be checked here rather than discovered by a player
+    print("== art: 配方完整性")
+    sys.path.insert(0, os.path.join(REPO, "src"))
+    artgen = None
+    try:
+        from gh2mod import artgen, steps  # noqa: F401
+    except Exception as e:
+        check(False, "artgen imports: %s: %s" % (type(e).__name__, e))
+    if artgen:
+        (baked, helps, font), err = artgen.load_recipes(os.path.join(DATA, "art"))
+        check(err is None, "art recipes load (%s)" % (err or "ok"))
+        check(len(baked or []) == 12 and len(helps or []) == 10,
+              "recipes cover 12 baked sheets + 10 help illustrations")
+        reg = [r for e in (baked or []) + (helps or []) for r in e["regions"]]
+        check(len(reg) == 115, "%d repaint regions in total" % len(reg))
+        check(all(r.get("cn") for r in reg), "every region carries its chinese string")
+        check(all(r.get("method") for r in reg), "every region names its erase model")
+        box = [r["box"] for r in reg]
+        check(all(b[0] < b[2] and b[1] < b[3] for b in box), "every region box has positive area")
+        check(all(b[0] >= 0 and b[1] >= 0 for b in box), "no region starts off-canvas")
+        fit = [("%s[%d]" % (e["sprite"], i), r) for e in (helps or [])
+               for i, r in enumerate(e["regions"])
+               if r["box"][2] > e["width"] or r["box"][3] > e["height"]]
+        check(not fit, "every help region fits the canvas it is drawn on (%s)" % (fit[:2] or "ok"))
+        check(font and os.path.isfile(font) and os.path.getsize(font) < 400 * 1024,
+              "subset font ships beside the recipes (%d KB)"
+              % ((os.path.getsize(font) // 1024) if font and os.path.isfile(font) else -1))
+
+        # g) the risky part of the generated files is not the drawing, it is what
+        #    restore() does with them: ours get deleted, the player's get put back
+        print("== art: 生成文件的备份语义")
+        class Quiet(object):
+            def say(self, m):
+                pass
+
+            def ok(self, m):
+                print("   [ok] " + m)
+
+            def fail(self, m):
+                print("   [X] " + m)
+
+        from PIL import Image
+        from gh2mod.support import BackupStore, Game
+        tex = os.path.join(T, "_tex_cn")
+        if os.path.isdir(tex):
+            shutil.rmtree(tex)
+        os.makedirs(tex)
+        store = BackupStore(Game(T), Quiet())
+        if os.path.isfile(store.path):
+            os.remove(store.path)
+        red = Image.new("RGBA", (8, 8), (255, 0, 0, 255))
+        green = Image.new("RGBA", (8, 8), (0, 255, 0, 255))
+        check(artgen._save_png(red, tex, "mine_generated", store, Quiet(), "png") == 1,
+              "a generated png is written")
+        check(artgen._save_png(red, tex, "mine_generated", store, Quiet(), "png") == 0,
+              "writing the same bytes again changes nothing (idempotent)")
+        check(store.data["files"].get("_tex_cn/mine_generated.png", {}).get("added") is True,
+              "a png we created is recorded as added, not as an edit")
+        player = os.path.join(tex, "player_own.png")
+        io.open(player, "wb").write(b"the player put this here")
+        want = sha(player)
+        artgen._save_png(green, tex, "player_own", store, Quiet(), "png")
+        rec = store.data["files"].get("_tex_cn/player_own.png", {})
+        check(not rec.get("added") and rec.get("sha256") == want,
+              "a png the player already had is backed up with its original hash")
+        check(sha(os.path.join(T, "MOD-backup", "files", "_tex_cn", "player_own.png")) == want,
+              "the player's original bytes really are in the backup tree")
+        store.restore()
+        check(not os.path.isfile(os.path.join(tex, "mine_generated.png")),
+              "restore deletes a png the install generated")
+        check(sha(player) == want, "restore hands the player's own png back intact")
+        check(steps.prune_art_dirs(Game(T), Quiet()) == 0,
+              "a folder the player still has something in is not removed")
+        os.remove(player)
+        check(steps.prune_art_dirs(Game(T), Quiet()) == 1, "an emptied generated folder is removed")
+
     # the translation itself: no Japanese kana may land in text the renderer can show
     p9 = subprocess.run([sys.executable, os.path.join(REPO, "tools", "check_residue.py")],
                         capture_output=True, cwd=REPO)
