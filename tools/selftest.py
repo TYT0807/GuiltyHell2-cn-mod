@@ -256,6 +256,14 @@ def main():
     for line in out9.strip().split("\n")[-3:]:
         print("   " + line)
 
+    # the chooser a player actually drives: no target without an explicit yes
+    p10 = subprocess.run([sys.executable, os.path.join(REPO, "tools", "test_wizard.py")],
+                         capture_output=True, cwd=REPO)
+    out10 = (p10.stdout or b"").decode("utf-8", "replace") + (p10.stderr or b"").decode("utf-8", "replace")
+    check(p10.returncode == 0, "test_wizard: the folder chooser needs an explicit yes")
+    for line in out10.strip().split("\n")[-2:]:
+        print("   " + line)
+
     print("")
     print("RESULT: %s (%d failures)" % ("PASS" if not failures else "FAIL", len(failures)))
     for f in failures[:20]:

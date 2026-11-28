@@ -3,6 +3,7 @@
   gh2mod install            pick (or pass) the game folder and apply every step
   gh2mod restore            put the backed-up originals back
   gh2mod status             report what this copy of the game currently looks like
+  gh2mod detect [--json]    list the game folders we can find, and what state each is in
   gh2mod install --dir X    non-interactive
 """
 import argparse
@@ -11,8 +12,9 @@ import json
 import os
 import sys
 
-from .support import BackupStore, Game, Log, WriteAbort, pick_folder, sha256_file, sweep_tmp
-from . import guards, steps
+from .support import (BACKUP_DIRNAME, BackupStore, Game, Log, WriteAbort, pick_folder, sha256_file,
+                      sweep_tmp)
+from . import detect, guards, steps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -30,7 +32,106 @@ def find_home(argv_home):
     return os.path.dirname(os.path.dirname(HERE))  # installed layout: app/gh2mod -> repo root
 
 
-def locate_game(log, explicit):
+def _read_line(log, prompt):
+    """Read a choice from the console. None means "no console to read from"."""
+    try:
+        if not sys.stdin or not sys.stdin.isatty():
+            return None
+    except Exception:
+        return None
+    try:
+        return input(prompt)
+    except (EOFError, KeyboardInterrupt, OSError):
+        return None
+
+
+def _confirm(log, info):
+    log.say("")
+    log.say("  目标: %s" % info["root"])
+    log.say("  会先备份到: %s" % os.path.join(info["root"], BACKUP_DIRNAME))
+    log.say("  改动内容: 剧本对白、文本表、程序内标签与图鉴/小地图修复。存档不动。")
+    ans = _read_line(log, "确认对上面这个目录开始安装？输入 y 开始，其他任意输入取消 [y/N] > ")
+    return (ans or "").strip().lower() in ("y", "yes", "是")
+
+
+def _pick_dialog(log, gate, need_confirm):
+    log.say("请选择游戏所在的文件夹（就是能看到 GuiltyHell2_alpha.exe 的那一层）")
+    for _attempt in range(3):
+        chosen = pick_folder("选择 GuiltyHell2 游戏文件夹")
+        if not chosen:
+            log.say("没有选择文件夹，已取消。")
+            return None
+        info = detect.probe(chosen, gate)
+        if info.get("ok"):
+            if need_confirm and not _confirm(log, info):
+                log.say("已取消，没有改动任何文件。")
+                return None
+            return Game(info["root"])
+        log.fail("这个文件夹看起来不是游戏目录，请重新选择（要选到 %s 这一层）" % "GuiltyHell2_alpha.exe")
+    return None
+
+
+def _wizard(log, gate, need_confirm):
+    """Ask which copy of the game to patch, starting from what we can detect ourselves."""
+    found = [detect.probe(p, gate) for p in detect.candidates()]
+    for _round in range(8):
+        if found:
+            log.say("自动找到了这些游戏目录：")
+            for i, info in enumerate(found, 1):
+                log.say("  [%d] %s" % (i, detect.describe(info)))
+                for note in info.get("notes", []):
+                    log.say("      - " + note)
+        else:
+            log.say("没能自动找到游戏目录。")
+        ans = _read_line(log, "\n选哪个？输入序号，或 b=浏览文件夹，d=扫一遍硬盘，q=退出 > ")
+        if ans is None:                       # started without a console: fall back to the dialog
+            return _pick_dialog(log, gate, need_confirm)
+        ans = ans.strip().strip('"')
+        low = ans.lower()
+        if low in ("q", "quit", "exit", ""):
+            if low == "":
+                log.say("没有输入，已取消。")
+            return None
+        if low == "b":
+            return _pick_dialog(log, gate, need_confirm)
+        if low == "d":
+            log.say("正在扫本机硬盘（最多 %d 层目录，约 %d 秒，只读）……"
+                    % (detect.SCAN_DEPTH, int(detect.SCAN_BUDGET)))
+            known = set(f["root"].lower() for f in found)
+            found += [p for p in (detect.probe(c, gate) for c in detect.deep_candidates())
+                      if p["root"].lower() not in known]
+            continue
+        if ans and os.path.isdir(_clean(ans)):
+            info = detect.probe(ans, gate)
+            if info.get("ok"):
+                found = [i for i in found if i["root"].lower() != info["root"].lower()] + [info]
+                idx = len(found)
+            else:
+                log.fail("这个目录里没有 %s。" % "GuiltyHell2_alpha.exe")
+                continue
+        elif low.isdigit():
+            idx = int(low)
+        else:
+            log.say("没看懂。请输入列表里的序号，或 b / d / q。")
+            continue
+        if not 1 <= idx <= len(found):
+            log.say("没有第 %d 项，请重新输入。" % idx)
+            continue
+        info = found[idx - 1]
+        if not info.get("ok"):
+            log.say("这一项不是游戏根目录，请换一个。")
+            continue
+        for note in info.get("notes", []):
+            log.say("  [!] " + note)
+        if need_confirm and not _confirm(log, info):
+            log.say("已取消，没有改动任何文件。")
+            return None
+        return Game(info["root"])
+    log.say("尝试次数太多，已取消。")
+    return None
+
+
+def locate_game(log, explicit, need_confirm=False, gate=None):
     if explicit:
         root = _clean(explicit)
         if Game.looks_like_game(root):
@@ -40,16 +141,7 @@ def locate_game(log, explicit):
     env = os.environ.get("GH2MOD_DIR")
     if env and Game.looks_like_game(_clean(env)):
         return Game(_clean(env))
-    log.say("请选择游戏所在的文件夹（就是能看到 GuiltyHell2_alpha.exe 的那一层）")
-    for _attempt in range(3):
-        chosen = pick_folder("选择 GuiltyHell2 游戏文件夹")
-        if not chosen:
-            log.say("没有选择文件夹，已取消。")
-            return None
-        if Game.looks_like_game(chosen):
-            return Game(chosen)
-        log.fail("这个文件夹看起来不是游戏目录，请重新选择（要选到 %s 这一层）" % "GuiltyHell2_alpha.exe")
-    return None
+    return _wizard(log, gate or {}, need_confirm)
 
 
 def load_gate(data_dir):
@@ -71,11 +163,11 @@ def gate_index(gate):
 
 
 def cmd_install(args, log, data_dir, app_dir):
-    game = locate_game(log, args.dir)
+    gate = gate_index(load_gate(data_dir))
+    game = locate_game(log, args.dir, need_confirm=True, gate=gate)
     if not game:
         return 2
     log.say("游戏目录: %s" % game.root)
-    gate = gate_index(load_gate(data_dir))
     store = BackupStore(game, log)
 
     log.step("预检 preflight")
@@ -155,10 +247,10 @@ def cmd_restore(args, log, data_dir, app_dir):
 
 
 def cmd_status(args, log, data_dir, app_dir):
-    game = locate_game(log, args.dir)
+    gate = gate_index(load_gate(data_dir))
+    game = locate_game(log, args.dir, gate=gate)
     if not game:
         return 2
-    gate = gate_index(load_gate(data_dir))
     log.step("版本与状态")
     info = gate.get("Assembly-CSharp.dll")
     dll = os.path.join(game.managed, "Assembly-CSharp.dll")
@@ -177,12 +269,36 @@ def cmd_status(args, log, data_dir, app_dir):
     return 0
 
 
+def cmd_detect(args, log, data_dir, app_dir):
+    gate = gate_index(load_gate(data_dir))
+    found = [detect.probe(p, gate) for p in detect.candidates()]
+    if not found and args.deep:
+        log.say("正在扫本机硬盘（最多 %d 层目录，约 %d 秒，只读）……"
+                % (detect.SCAN_DEPTH, int(detect.SCAN_BUDGET)))
+        found = [detect.probe(p, gate) for p in detect.deep_candidates()]
+    if args.json:
+        sys.stdout.write(json.dumps({"game": detect.EXE, "deep": bool(args.deep), "found": found},
+                                    ensure_ascii=False) + "\n")
+        return 0
+    if not found:
+        log.say("没能自动找到游戏目录%s。" % ("（也没扫到）" if args.deep else "；加 --deep 可以扫一遍硬盘"))
+        return 1
+    for n, info in enumerate(found, 1):
+        log.say("  [%d] %s" % (n, detect.describe(info)))
+        for note in info.get("notes", []):
+            log.say("      - " + note)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(prog="gh2mod")
-    ap.add_argument("mode", nargs="?", default="install", choices=["install", "restore", "status"])
+    ap.add_argument("mode", nargs="?", default="install",
+                    choices=["install", "restore", "status", "detect"])
     ap.add_argument("--dir", help="game folder (skip the picker)")
     ap.add_argument("--home", help="unpack location")
     ap.add_argument("--data", help="data directory override")
+    ap.add_argument("--json", action="store_true", help="detect: machine-readable output")
+    ap.add_argument("--deep", action="store_true", help="detect: sweep the fixed drives too")
     args = ap.parse_args()
 
     home = find_home(args.home)
@@ -193,6 +309,8 @@ def main():
 
     base = home if os.path.isdir(home) else os.getcwd()
     log = Log(os.path.join(base, "install-log.txt"))
+    if args.json and args.mode == "detect":
+        log.quiet = True          # stdout belongs to the machine reading --json
 
     log.say("GuiltyHell2 简体中文 + 界面优化 MOD")
     log.say("本程序不联网、不上传、不下载。")
@@ -200,6 +318,8 @@ def main():
         rc = cmd_install(args, log, data_dir, app_dir)
     elif args.mode == "restore":
         rc = cmd_restore(args, log, data_dir, app_dir)
+    elif args.mode == "detect":
+        rc = cmd_detect(args, log, data_dir, app_dir)
     else:
         rc = cmd_status(args, log, data_dir, app_dir)
     return rc

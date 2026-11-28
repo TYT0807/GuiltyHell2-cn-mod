@@ -35,9 +35,14 @@
 ```bash
 python tools/selftest.py          # 安装→回读→还原，全绿才算过
 python tools/check_residue.py     # 有没有日文真的会被玩家看见
+python tools/test_wizard.py       # 选目录的向导：没有明确的 y 就一个字节都不能写
 python tools/package.py           # 组装 dist/GuiltyHell2Mod.zip（内嵌运行时）
 python tools/check_repo.py        # 发布前闸门
 ```
+
+`tools/test_wizard.py` 是 `selftest` 的一环，它把 `_wizard` 的每条退路都走一遍（q / 确认时答 n / 空回车 /
+序号越界 / 选了个没有 `GuiltyHell2_alpha.exe` 的目录），断言全部返回"不装"。改这个向导的时候记得连它一起改——
+这条测试是可以被反向验证的：把 `_confirm` 改成永远返回真，它就应当变红。
 
 `tools/` 里还有几个开发侧脚本（`build_data.py`、`extract_dll_literals.py`）需要指向你本机的游戏安装目录，通过 `tools/dev_paths.json` 或环境变量 `GH2DEV_GAME` 提供——这个文件是 gitignore 的，不要提交，也不要把它写进任何文档里的绝对路径。
 

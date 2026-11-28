@@ -150,6 +150,7 @@ class Log(object):
         self.fh = None
         self.path = None
         self.fell_back = False
+        self.quiet = False
         candidates = []
         if path:
             candidates.append(path)
@@ -168,9 +169,11 @@ class Log(object):
                 continue
 
     def say(self, msg):
-        line = msg.encode(sys.stdout.encoding or "utf-8", "replace").decode(sys.stdout.encoding or "utf-8", "replace")
-        sys.stdout.write(line + "\n")
-        sys.stdout.flush()
+        """`quiet` (set for --json) keeps the human narration in the log file so stdout stays parseable."""
+        if not self.quiet:
+            line = msg.encode(sys.stdout.encoding or "utf-8", "replace").decode(sys.stdout.encoding or "utf-8", "replace")
+            sys.stdout.write(line + "\n")
+            sys.stdout.flush()
         if self.fh:
             self.fh.write(msg + "\n")
             self.fh.flush()
