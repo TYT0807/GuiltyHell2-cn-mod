@@ -38,6 +38,20 @@ static class Program
         Console.WriteLine("source   : " + src);
         if (asm.Name.HasPublicKey) { Console.Error.WriteLine("FATAL: strong-named"); return 3; }
 
+        // idempotency: our own diagnostic string marks a body that already carries the guard. A
+        // second pass would append a second one (valid IL, but it doubles the log spam).
+        var seen = mod.GetType("Airi2.UI.EncyclopediaArticle")?.Methods
+            .FirstOrDefault(m => m.Name == "Show" && m.Parameters.Count == 1 && m.HasBody);
+        if (seen != null && seen.Body.Instructions.Any(i =>
+                i.OpCode == OpCodes.Ldstr && (i.Operand as string) == "[EncyShow] key="))
+        {
+            Console.WriteLine("already patched -- writing unchanged copy");
+            if (File.Exists(dst)) File.Delete(dst);
+            asm.Write(dst);
+            asm.Dispose();
+            return 0;
+        }
+
         try
         {
             var article = mod.GetType("Airi2.UI.EncyclopediaArticle");

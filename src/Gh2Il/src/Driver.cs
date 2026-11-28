@@ -10,6 +10,10 @@ namespace Gh2Il
     //   gh2il apply <ManagedDir> <InputDll> <OutputDll> [--expect <sha256>]
     //   gh2il inspect <ManagedDir> <InputDll>
     //
+    // Exit codes: 0 wrote the output, 2 unreadable arguments, 4 the version gate refused,
+    // 6 the input already carries the GH2EncyTabs reference (the chain ran on it before), and any
+    // other non-zero value is the failing stage's own code. No failure path writes the output.
+    //
     // Stage order is fixed by the IL each stage assumes:
     //   S1  friend self-labels (NotifyStatusData + Show's friend route)  -> appends a local to Show,
     //       so Show goes 12 -> 13 locals. S5 hard-gates on 13, therefore S1 must precede it.
@@ -69,10 +73,17 @@ namespace Gh2Il
 
             if (expect != null)
             {
-                string actual = Sha256(input);
+                // The installer hands us a temporary copy whose #US heap it has already rewritten
+                // (equal-length literal swaps), so hashing that copy says nothing about the game's
+                // version. Gate on the assembly that is actually installed in Managed/, which is
+                // what the copy was made from.
+                string gateFile = Path.Combine(managed, Path.GetFileName(input));
+                if (!File.Exists(gateFile)) gateFile = input;
+                string actual = Sha256(gateFile);
                 if (!string.Equals(actual, expect, StringComparison.OrdinalIgnoreCase))
                 {
                     Fail("the assembly does not match the version this MOD supports.");
+                    Fail("  checked " + gateFile);
                     Fail("  expected sha256 " + expect);
                     Fail("  found    sha256 " + actual);
                     Fail("  If the game is already patched, restore it first, then install again.");
@@ -83,6 +94,15 @@ namespace Gh2Il
             else
             {
                 Console.WriteLine("version gate: SKIPPED (no --expect supplied)");
+            }
+
+            // S6 adds an assembly reference to the helper, so a copy that already carries it has
+            // been through this chain. Re-running would nest the injected calls; refuse instead.
+            if (HasHelperReference(input))
+            {
+                Fail("this assembly already carries the GH2EncyTabs reference - the IL chain ran on it before.");
+                Fail("nothing has been written; the game files are untouched.");
+                return 6;
             }
 
             string outDir = Path.GetDirectoryName(Path.GetFullPath(rest.Count > 3 ? rest[3] : input + ".gh2mod.dll"));
@@ -151,6 +171,25 @@ namespace Gh2Il
         }
 
         static void Fail(string msg) { Console.Error.WriteLine("FATAL: " + msg); }
+
+        static bool HasHelperReference(string path)
+        {
+            try
+            {
+                var rp = new Mono.Cecil.ReaderParameters { ReadWrite = false, ReadSymbols = false };
+                using (var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(path, rp))
+                {
+                    foreach (var r in asm.MainModule.AssemblyReferences)
+                        if (r.Name == "GH2EncyTabs") return true;
+                }
+                return false;
+            }
+            catch (Exception)
+            {
+                // an unreadable input fails later, inside the first stage, with a better message
+                return false;
+            }
+        }
 
         static string Sha256(string path)
         {

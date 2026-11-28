@@ -2,8 +2,10 @@
 backups up through the store before any write.
 
 Order matters only inside `assembly` (the string heap is rewritten before Cecil re-serialises the
-method bodies). The other steps are independent of each other.
+method bodies - the two orders do not produce the same bytes). The other steps are independent of
+each other.
 """
+import atexit
 import io
 import json
 import os
@@ -12,9 +14,10 @@ import subprocess
 import tempfile
 
 from . import usheap
-from .support import sha256_file, read_text, write_text
+from .support import sha256_file, read_text, write_text, atomic_copy, WriteAbort
 
-LABEL_RE = None
+IL_TIMEOUT = 300
+_LEFTOVERS = []
 
 
 def _labels(text):
@@ -51,8 +54,8 @@ def step_dialogue(game, data_dir, store, log, gate):
     for name in sorted(os.listdir(src)):
         if not name.endswith(".txt"):
             continue
-        ours_raw = io.open(os.path.join(src, name), "rb").read()
-        ours = ours_raw.decode("utf-8")
+        with io.open(os.path.join(src, name), "rb") as fh:
+            ours = fh.read().decode("utf-8")
         target = os.path.join(targets, name)
         if os.path.isfile(target):
             cur, enc = read_text(target)
@@ -121,7 +124,12 @@ def _read_rows(bundle_path, bundle):
 
 
 def _drop_later(path, tries=12, pause=0.25):
-    """UnityPy keeps its file handle open for a moment after save(); retry instead of crashing."""
+    """UnityPy keeps its file handle open for a moment after save(); retry instead of crashing.
+
+    When the retries run out the tree is not lost, it is only undeletable *while this process is
+    alive* - the interpreter holds the handle. The dir goes on a list that atexit sweeps, by which
+    point every handle has been closed and the removal succeeds.
+    """
     import time
     for _i in range(tries):
         try:
@@ -132,7 +140,17 @@ def _drop_later(path, tries=12, pause=0.25):
             return True
         except OSError:
             time.sleep(pause)
+    _LEFTOVERS.append(path)
     return False
+
+
+def _sweep_leftovers():
+    for path in list(_LEFTOVERS):
+        shutil.rmtree(path, ignore_errors=True)
+    del _LEFTOVERS[:]
+
+
+atexit.register(_sweep_leftovers)
 
 
 def step_bundles(game, data_dir, store, log, gate):
@@ -161,19 +179,24 @@ def step_bundles(game, data_dir, store, log, gate):
         if len({sha256_file(p) for p in paths}) != 1:
             raise Abort("%s: the two copies of this bundle already differ. Restore first." % bundle)
 
-        have = _read_rows(paths[0], bundle)
-        todo = {k: v for k, v in values.items() if isinstance(v, str) and have.get(k) != v}
-        rec = (gate.get("bundles") or {}).get(bundle) or {}
-        note = ""
-        if rec.get("pristine_sha256") and sha256_file(paths[0]) != rec["pristine_sha256"]:
-            note = " (not the exact version this MOD was built for)"
-        if not todo:
-            log.say("  [=] %s already translated" % bundle)
-            continue
-
+        # UnityPy keeps its file handle open on whatever it loads, and a held handle makes the
+        # final os.replace() on that same file fail with ACCESS_DENIED. So every read happens
+        # against a staged copy: the game's own bundle is only ever touched by the atomic swap.
         tmp = tempfile.mkdtemp(prefix="gh2mod-")
         try:
-            out = _patch_one(paths[0], todo, tmp, bundle, have)
+            seed = os.path.join(tmp, bundle)
+            atomic_copy(paths[0], seed)
+            have = _read_rows(seed, bundle)
+            todo = {k: v for k, v in values.items() if isinstance(v, str) and have.get(k) != v}
+            rec = (gate.get("bundles") or {}).get(bundle) or {}
+            note = ""
+            if rec.get("pristine_sha256") and sha256_file(paths[0]) != rec["pristine_sha256"]:
+                note = " (not the exact version this MOD was built for)"
+            if not todo:
+                log.say("  [=] %s already translated" % bundle)
+                continue
+
+            out = _patch_one(seed, todo, os.path.join(tmp, "out"), bundle, have)
             after = _read_rows(out, bundle)
             for k, v in todo.items():
                 if after.get(k) != v:
@@ -185,7 +208,11 @@ def step_bundles(game, data_dir, store, log, gate):
                 raise Abort("%s: row count went down (%d -> %d)" % (bundle, len(have), len(after)))
             for p in paths:
                 store.protect(p)
-                shutil.copy2(out, p)
+            want = sha256_file(out)
+            for p in paths:
+                atomic_copy(out, p)
+                if sha256_file(p) != want:
+                    raise Abort("%s: 写回后校验不符 (%s)" % (bundle, p))
         finally:
             _drop_later(tmp)
         if len({sha256_file(p) for p in paths}) != 1:
@@ -197,8 +224,10 @@ def step_bundles(game, data_dir, store, log, gate):
     return changed
 
 
-def _patch_one(bundle_path, todo, tmp, bundle, have):
+def _patch_one(bundle_path, todo, out_dir, bundle, have):
     import UnityPy
+    if not os.path.isdir(out_dir):
+        os.makedirs(out_dir)
     env = UnityPy.load(bundle_path)
     obj, tree, items = _find_dict_object(env, bundle)
     seen = set()
@@ -211,12 +240,12 @@ def _patch_one(bundle_path, todo, tmp, bundle, have):
         if k not in seen:
             items.append({"Key": k, "Value": v})
     obj.save_typetree(tree)
-    env.save(pack="original", out_path=tmp)
+    env.save(pack="original", out_path=out_dir)
     del env, obj, tree, items
-    produced = [f for f in os.listdir(tmp) if os.path.isfile(os.path.join(tmp, f))]
+    produced = [f for f in os.listdir(out_dir) if os.path.isfile(os.path.join(out_dir, f))]
     if len(produced) != 1:
         raise Abort("%s: expected one produced file, got %s" % (bundle, produced))
-    out = os.path.join(tmp, produced[0])
+    out = os.path.join(out_dir, produced[0])
     if os.path.getsize(out) < 1000:
         raise Abort("%s: produced bundle is implausibly small (%d bytes)" % (bundle, os.path.getsize(out)))
     return out
@@ -245,7 +274,7 @@ def step_assembly(game, data_dir, store, log, gate, app_dir=None):
     tmp = tempfile.mkdtemp(prefix="gh2mod-")
     try:
         work = os.path.join(tmp, "Assembly-CSharp.dll")
-        shutil.copy2(dll, work)
+        atomic_copy(dll, work)
         applied = missing = 0
         for r in rows:
             n = usheap.replace_literal(work, r["from"], r["to"])
@@ -262,19 +291,34 @@ def step_assembly(game, data_dir, store, log, gate, app_dir=None):
             final = work
             il_ran = False
         else:
-            p = subprocess.run([gh2il, "apply", managed, work, il_out], capture_output=True,
-                               text=True, encoding="utf-8", errors="replace")
-            tail = [l for l in (p.stdout or "").splitlines() if l.startswith(("---", "all", "output", "FATAL"))]
-            for l in tail[-12:]:
+            # --expect is checked against the assembly installed in Managed/, not against `work`:
+            # the heap rewrite above legitimately changed those bytes, and the copy is derived from
+            # that file a moment ago. See Driver.cs.
+            cmd = [gh2il, "apply", managed, work, il_out, "--expect", info["pristine_sha256"]]
+            try:
+                p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", timeout=IL_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                raise Abort("the IL stage timed out after %ds. Nothing was written." % IL_TIMEOUT)
+            tail = [l for l in (p.stdout or "").splitlines() if l.startswith(("---", "all", "output", "FATAL", "version gate", "skip", "already"))]
+            for l in tail[-14:]:
                 log.say("      " + l)
+            if p.returncode == 4:
+                raise Abort("另一个程序说这份程序集不是本 MOD 支持的那一版。\n"
+                            "     通常意味着已经装过，或者装了别的 MOD。先跑 restore.bat 再试。")
+            if p.returncode == 6:
+                raise Abort("这份程序集里已经有本 MOD 注入的痕迹（GH2EncyTabs 引用）。\n"
+                            "     先跑 restore.bat 还原，再重新安装。")
             if p.returncode != 0 or not os.path.isfile(il_out):
                 raise Abort("the IL stage failed (exit %d). Nothing was written." % p.returncode)
             final = il_out
             il_ran = True
 
         store.protect(dll)
-        shutil.copy2(final, dll)
+        atomic_copy(final, dll)
         got = sha256_file(dll)
+        if got != sha256_file(final):
+            raise Abort("程序集写回后校验不符（%s），已停止" % got[:16])
         if got == info["patched_sha256"]:
             log.ok("assembly: verified byte-for-byte against the tested build%s" % ("" if il_ran else " (strings only)"))
         else:
@@ -311,7 +355,7 @@ def _deploy_helper(game, data_dir, store, log, app_dir):
         return
     store.protect(dst)
     if not os.path.isfile(dst) or sha256_file(dst) != sha256_file(helper):
-        shutil.copy2(helper, dst)
+        atomic_copy(helper, dst)
         log.ok("helper: GH2EncyTabs.dll installed in Managed/")
     else:
         log.ok("helper: GH2EncyTabs.dll already installed")
@@ -332,6 +376,6 @@ def _deploy_helper(game, data_dir, store, log, app_dir):
         return
     lst.append(entry)
     store.protect(boot)
-    with io.open(boot, "w", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps(doc, ensure_ascii=False, indent=4))
+    write_text(boot, json.dumps(doc, ensure_ascii=False, indent=4),
+               "utf-8-bom" if raw[:3] == b"\xef\xbb\xbf" else "utf-8")
     log.ok("helper: boot registration added to RuntimeInitializeOnLoads.json")

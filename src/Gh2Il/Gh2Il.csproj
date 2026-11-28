@@ -1,4 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The IL patcher the installer shells out to. Rebuild it with:
+      dotnet publish src/Gh2Il/Gh2Il.csproj -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o bin
+    The compression property is what keeps the shipped artifact ~35 MB instead of ~68 MB. After a
+    rebuild, tools/selftest.py must still report the assembly reproducing data/known_good.json's
+    patched_sha256 byte for byte.
+  -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>

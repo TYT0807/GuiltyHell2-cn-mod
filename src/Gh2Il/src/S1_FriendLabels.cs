@@ -99,6 +99,17 @@ static class Program
             throw new Exception("local 3 is not the text string");
 
         var proc = body.GetILProcessor();
+        // A second pass would insert the override a second time. The marker is the branch we add:
+        // `brfalse` whose target is the ldloc.2 flag load, which no compiler emits.
+        for (int i = 0; i + 1 < il.Count; i++)
+        {
+            if (il[i].OpCode == OpCodes.Ldarg_2 && il[i + 1].OpCode == OpCodes.Brfalse
+                && il[i + 1].Operand is Instruction back && back.OpCode == OpCodes.Ldloc_2)
+            {
+                Console.WriteLine("  already applied - the friend override block is present");
+                return;
+            }
+        }
         proc.InsertBefore(flagLoad, Instruction.Create(OpCodes.Ldarg_2));                       // isFriend
         proc.InsertBefore(flagLoad, Instruction.Create(OpCodes.Brfalse, flagLoad));              // not a friend -> original path
         proc.InsertBefore(flagLoad, Instruction.Create(OpCodes.Ldarg_1));
@@ -119,6 +130,21 @@ static class Program
         var il = body.Instructions;
         Console.WriteLine("\n---- PATCH 2: " + type.FullName + "::" + m.Name
             + " (locals " + body.Variables.Count + ", ins " + il.Count + ")");
+
+        if (il.Count < 6) throw new Exception("Show has no room for the patch");
+        // The hoist leaves this shape anywhere in the body: ldarg.0 / ldfld / ldfld / ldarg.1 /
+        // call / stloc. It cannot be anchored to the method start because S6 prepends its own hook
+        // call later in the chain, and the original Contains call has been removed by then, so a
+        // second pass would otherwise just report a confusing "not found".
+        for (int i = 0; i + 5 < il.Count; i++)
+        {
+            if (il[i].OpCode == OpCodes.Ldarg_0 && il[i + 1].OpCode == OpCodes.Ldfld && il[i + 2].OpCode == OpCodes.Ldfld
+                && il[i + 3].OpCode == OpCodes.Ldarg_1 && il[i + 4].OpCode == OpCodes.Call && il[i + 5].OpCode == OpCodes.Stloc)
+            {
+                Console.WriteLine("  already applied - friends.Contains is hoisted into a local");
+                return;
+            }
+        }
 
         int callIdx = -1;
         for (int i = 0; i < il.Count; i++)

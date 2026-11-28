@@ -40,6 +40,14 @@ static class Program
             var displayRef = asm.MainModule.ImportReference(toDisplay);
 
             var il = getter.Body.Instructions;
+            if (il.Any(i => i.OpCode == OpCodes.Call && (i.Operand as MethodReference)?.Name == "PersonalIdToDisplayName"))
+            {
+                Console.WriteLine("already patched -- writing unchanged copy");
+                if (File.Exists(dst)) File.Delete(dst);
+                asm.Write(dst);
+                asm.Dispose();
+                return 0;
+            }
             int idx = -1;
             for (int i = 0; i < il.Count; i++)
             {

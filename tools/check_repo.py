@@ -20,7 +20,10 @@ OK_NOEXT = {"LICENSE", "NOTICE", ".gitignore", ".gitattributes"}
 MAX_BYTES = 2 * 1024 * 1024
 
 PRIVACY = [
-    re.compile(r"[A-Za-z]:\\\\?(Users|Games|Program Files)", re.I),
+    # one or two backslashes: a python source literal writes "C:\\Users", prose writes "C:\Users".
+    # Program Files is deliberately not here - naming the generic windows folder in advice text is
+    # not a leak, naming a personal path is.
+    re.compile(r"[A-Za-z]:\\{1,2}(Users|Games)", re.I),
     re.compile(r"github_pat_[0-9A-Za-z_]{8,}"),
     re.compile(r"ghp_[0-9A-Za-z]{20,}"),
     re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),

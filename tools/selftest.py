@@ -5,6 +5,7 @@ local backups, script files copied from the Japanese language folder so the anch
 something to compare against), then runs install -> install again -> restore and asserts the
 result at each stage.
 """
+import ctypes
 import io
 import json
 import os
@@ -37,6 +38,9 @@ def run(mode):
     env = dict(os.environ)
     if HOME == REPO:
         env["PYTHONPATH"] = os.path.join(REPO, "src")
+    # the assertions below look for chinese text in the captured pipe; without this the child
+    # writes the console codepage (cp936) and the harness decodes it as utf-8
+    env["PYTHONIOENCODING"] = "utf-8"
     if BIN:
         env["GH2MOD_BIN"] = BIN
     p = subprocess.run([PY, "-m", "gh2mod", mode, "--dir", T, "--home", HOME],
@@ -141,6 +145,11 @@ def main():
     check(all(sha(os.path.join(cn, f)) == h for f, h in before.items()), "dialogue unchanged on re-run")
     check("already" in (p2.stdout or "").lower() or "nothing to do" in (p2.stdout or "").lower(), "second run reports it did nothing")
 
+    print("== install #3 (idempotency again)")
+    p2b = run("install")
+    check(p2b.returncode == 0, "third install exits 0")
+    check(sha(dll) == gate["Assembly-CSharp.dll"]["patched_sha256"], "assembly still the tested bytes after a third run")
+
     print("== restore")
     p3 = run("restore")
     print((p3.stdout or "").encode(sys.stdout.encoding or "utf-8", "replace").decode(sys.stdout.encoding or "utf-8", "replace"))
@@ -159,6 +168,85 @@ def main():
     check(not os.path.isfile(os.path.join(T, "GuiltyHell2_alpha_Data", "Managed", "GH2EncyTabs.dll")), "helper dll removed")
     jp_only = [f for f in os.listdir(cn) if f.endswith(".txt")]
     check(len(jp_only) >= 155, "dialogue files restored (%d)" % len(jp_only))
+
+    print("== guards: 拒绝写入必须零改动")
+    sys.path.insert(0, os.path.join(REPO, "src"))
+    from gh2mod import guards  # noqa: E402
+    pristine_dll = gate["Assembly-CSharp.dll"]["pristine_sha256"]
+    bdir = os.path.join(T, "MOD-backup")
+    if os.path.isdir(bdir):
+        shutil.rmtree(bdir, ignore_errors=True)
+
+    # a) the dll is held open by another process the way Unity holds a mapped image
+    h = guards._K32.CreateFileW(dll, guards.GENERIC_WRITE, guards.FILE_SHARE_READ, None,
+                                guards.OPEN_EXISTING, 0, None)
+    check(h not in (None, guards.INVALID), "harness can open the dll for the lock test")
+    p4 = run("install")
+    guards._K32.CloseHandle(ctypes.c_void_p(h))
+    check(p4.returncode == 2, "locked assembly -> install refuses (exit 2)")
+    check("占用" in (p4.stdout or ""), "refusal names the reason in chinese")
+    check(sha(dll) == pristine_dll, "locked assembly -> dll byte-identical to original")
+    check(not os.path.isdir(bdir), "locked assembly -> no backup dir was even created")
+
+    # b) read-only attribute (protected folder / right-click read-only)
+    os.chmod(dll, 0o444)
+    p5 = run("install")
+    os.chmod(dll, 0o666)
+    check(p5.returncode == 2, "read-only assembly -> install refuses")
+    check(sha(dll) == pristine_dll, "read-only assembly -> untouched")
+
+    # c) leftovers from an interrupted run get swept
+    if os.path.isdir(bdir):
+        shutil.rmtree(bdir, ignore_errors=True)
+    junk = os.path.join(T, "GuiltyHell2_alpha_Data", "Managed", "~gh2mod-Assembly-CSharp.dll.tmp")
+    io.open(junk, "w").write("junk")
+    p6 = run("install")
+    check(p6.returncode == 0, "install after a crash still completes")
+    check(not os.path.isfile(junk), "stale staging file swept")
+    run("restore")
+    if os.path.isdir(bdir):
+        shutil.rmtree(bdir, ignore_errors=True)
+
+    # d) a mid-run write failure must roll back everything this run touched
+    block = os.path.join(bdir, "files", "GuiltyHell2_alpha_Data", "RuntimeInitializeOnLoads.json")
+    os.makedirs(block)
+    p7 = run("install")
+    check(p7.returncode == 1, "unwritable backup slot -> install aborts")
+    check("已还原" in (p7.stdout or ""), "failure path reports the automatic rollback")
+    check(sha(dll) == pristine_dll, "rollback restored Assembly-CSharp.dll")
+    for rel in [("Assets", "StreamingAssets", "GH2Bundles"), ("GuiltyHell2_alpha_Data", "StreamingAssets", "GH2Bundles")]:
+        for name, info in gate.items():
+            if name.startswith("chinese_s_") and info.get("pristine_sha256"):
+                pth = os.path.join(T, *rel, name)
+                if os.path.isfile(pth):
+                    check(sha(pth) == info["pristine_sha256"], "rollback restored a bundle (%s)" % name)
+                    break
+    check(not os.path.isfile(os.path.join(T, "GuiltyHell2_alpha_Data", "Managed", "GH2EncyTabs.dll")),
+          "rollback removed the added helper dll")
+    boot = json.load(io.open(os.path.join(T, "GuiltyHell2_alpha_Data", "RuntimeInitializeOnLoads.json"), encoding="utf-8-sig"))
+    check(not any("GH2EncyTabs" in str(e.get("assemblyName", "")) for e in boot["root"]), "rollback removed the boot entry")
+    man = os.path.join(bdir, "manifest.json")
+    if os.path.isfile(man):
+        left = json.load(io.open(man, encoding="utf-8"))["files"]
+        check(not left, "manifest carries no stale entries after rollback (%d left)" % len(left))
+    shutil.rmtree(block, ignore_errors=True)
+
+    # e) a tampered manifest must not be able to write outside the game folder
+    if os.path.isdir(bdir):
+        shutil.rmtree(bdir, ignore_errors=True)
+    os.makedirs(os.path.join(bdir, "files"))
+    escape = os.path.join(os.path.dirname(T), "gh2mod-escape.txt")
+    if os.path.isfile(escape):
+        os.remove(escape)
+    io.open(os.path.join(bdir, "files", "x.txt"), "w").write("backup")
+    json.dump({"version": 1, "created": "x", "files": {
+        "../../gh2mod-escape.txt": {"sha256": sha(os.path.join(bdir, "files", "x.txt")), "size": 6}}},
+        io.open(man, "w", encoding="utf-8"), ensure_ascii=False)
+    p8 = run("restore")
+    check(not os.path.isfile(escape), "manifest with ../ key cannot write outside the game folder")
+    check("不正常" in (p8.stdout or "") or p8.returncode != 0, "restore flags the bad key")
+    if os.path.isdir(bdir):
+        shutil.rmtree(bdir, ignore_errors=True)
 
     print("")
     print("RESULT: %s (%d failures)" % ("PASS" if not failures else "FAIL", len(failures)))

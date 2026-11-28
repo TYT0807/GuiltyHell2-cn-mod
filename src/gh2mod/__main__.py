@@ -11,8 +11,8 @@ import json
 import os
 import sys
 
-from .support import BackupStore, Game, Log, pick_folder, sha256_file
-from . import steps
+from .support import BackupStore, Game, Log, WriteAbort, pick_folder, sha256_file, sweep_tmp
+from . import guards, steps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -77,9 +77,26 @@ def cmd_install(args, log, data_dir, app_dir):
     log.say("游戏目录: %s" % game.root)
     gate = gate_index(load_gate(data_dir))
     store = BackupStore(game, log)
+
+    log.step("预检 preflight")
+    fatal, warn = guards.preflight(game, data_dir, store, log)
+    for w in warn:
+        log.say("  [!] " + w)
+    if fatal:
+        for f in fatal:
+            log.fail(f)
+        log.say("")
+        log.say("没有改动任何文件。把上面的问题解决掉再重新运行 install.bat。")
+        return 2
+    log.ok("预检通过")
+
+    stale = sweep_tmp(game.root)
+    if stale:
+        log.say("清理了上次中断留下的 %d 个临时文件" % stale)
     if store.data.get("files"):
         log.say("备份清单已存在（%d 个文件），原始副本不会被覆盖" % len(store.data["files"]))
 
+    baseline = store.snapshot()
     plan = [
         ("剧本对白 Messages/Chinese_s", steps.step_dialogue),
         ("数据库文本表 chinese_s_*", steps.step_bundles),
@@ -91,18 +108,35 @@ def cmd_install(args, log, data_dir, app_dir):
         try:
             n = fn(game, data_dir, store, log, gate)
             done += 1 if n else 0
-        except steps.Abort as e:
+        except (steps.Abort, WriteAbort) as e:
             log.fail(str(e))
-            log.say("")
-            log.say("安装中止。已经改过的文件可以用 restore.bat 还原。")
+            _bail_out(game, store, baseline, log)
             return 1
         except Exception as e:
             log.fail("%s: %s" % (type(e).__name__, e))
+            _bail_out(game, store, baseline, log)
             return 1
     log.step("完成 ALL DONE")
     log.say("改动 %d 项。启动游戏后在设置里把语言切换为 中文(简体) 即可。" % done)
     log.say("备份保存在: %s" % os.path.join(game.root, "MOD-backup"))
     return 0
+
+
+def _bail_out(game, store, baseline, log):
+    """Undo only what this run touched, so a failed install never leaves the game half-patched."""
+    fresh = [k for k in store.data["files"] if k not in baseline]
+    if not fresh:
+        log.say("")
+        log.say("本次运行还没有改动任何文件，无需回滚。")
+        return
+    log.say("")
+    log.say("本次已触碰 %d 个文件，正在自动还原……" % len(fresh))
+    try:
+        n = store.rollback(baseline)
+        log.ok("已还原 %d 个文件，游戏回到安装前的状态（存档没有被动过）" % n)
+    except Exception as e:
+        log.fail("自动还原失败: %s" % e)
+        log.say("请手动双击 restore.bat；它会把 %s 里的备份原样写回。" % os.path.join(game.root, "MOD-backup"))
 
 
 def cmd_restore(args, log, data_dir, app_dir):
@@ -112,6 +146,9 @@ def cmd_restore(args, log, data_dir, app_dir):
     store = BackupStore(game, log)
     log.step("还原 restore")
     n = store.restore()
+    stale = sweep_tmp(game.root)
+    if stale:
+        log.say("顺带清掉 %d 个残留临时文件" % stale)
     if n:
         log.ok("游戏文件已回到安装前的状态（存档不受影响）")
     return 0 if n else 1
