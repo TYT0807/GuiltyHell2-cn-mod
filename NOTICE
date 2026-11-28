@@ -1,0 +1,58 @@
+# Notices
+
+## What this repository does and does not contain
+
+This repository contains only material that we authored ourselves:
+
+- installer and patcher source code;
+- tables that map a game **identifier** (an asset key, a database key, a script
+  label) to Simplified Chinese text we wrote;
+- the Chinese script files we wrote, keyed by the file name and `*label` anchors
+  that already exist in the player's own copy.
+
+It contains **no part of the game**: no executable, no DLL taken from the game, no
+asset bundle, no texture, no model, no audio, no font asset, and no copied game
+script text. Everything the mod produces is generated on the player's own machine,
+from the player's own copy of the game, and every file it touches is backed up
+beforehand so it can be restored byte-for-byte.
+
+## Third-party components in the release zip
+
+`app/` carries a self-contained runtime so that the installer works offline with
+nothing else installed. None of it is modified by us.
+
+| Component | License | Upstream |
+| --- | --- | --- |
+| CPython 3.12.8 (embeddable) | PSF / Python Software Foundation License | python.org |
+| UnityPy 1.25.4 | MIT | github.com/K076/UnityPy |
+| Pillow 13.0.0 | MIT-CMU (HPND) | python-pillow.org |
+| archspec 0.2.8 | Apache-2.0 OR MIT | github.com/archspec/archspec |
+| astc_encoder_py 0.1.12 | MIT | github.com/K0lb3/astc-encoder-py |
+| attrs 26.1.0 | MIT | github.com/python-attrs/attrs |
+| brotli 1.2.1 | MIT | github.com/google/brotli |
+| etcpak 0.9.15 | MIT | github.com/etcpak/etcpak |
+| fmod_toolkit 0.1.3 | MIT | github.com/ScriptableWay/fmod_toolkit |
+| fsspec 2026.9.0 | BSD 3-Clause | github.com/fsspec/filesystem_spec |
+| lz4 4.4.5 | BSD 3-Clause | github.com/python-lz4/python-lz4 |
+| pyfmodex 0.7.2 | MIT | github.com/inestados/pyfmodex |
+| texture2ddecoder 1.0.6 | MIT | github.com/imageru/texture2ddecoder |
+| tpk_ar 0.2.4 | MIT | github.com/K0lb3/tpk_ar |
+| Mono.Cecil 0.11.5 | MIT | github.com/jbevain/cecil — linked into `app/gh2il.exe` |
+
+Each Python distribution ships its own license text inside
+`app/runtime/Lib/site-packages/<name>.dist-info/`, and the interpreter ships
+`app/runtime/LICENSE.txt`. `app/gh2il.exe` is a single-file .NET publication of
+`src/Gh2Il` with Mono.Cecil linked in; its source is in this repository.
+
+## Game trademarks and copyright
+
+《GuiltyHell2 / ギルティヘル2》 and every name, character and asset appearing in the
+game are the property of the game's author. This project is an independent,
+unofficial fan translation. It is not endorsed by, sponsored by, or affiliated
+with the author, and the game's title is used here only to identify which game the
+mod is for.
+
+## Removal
+
+If the developer considers this project inappropriate for any reason, open an
+issue and it will be taken down immediately.

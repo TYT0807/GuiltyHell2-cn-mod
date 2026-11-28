@@ -1,0 +1,18 @@
+# Line endings matter here: data/dialogue/*.txt is compared byte-for-byte against the
+# player's own files and must keep CRLF. Turn normalization off, then opt the source
+# files back in explicitly.
+* -text
+
+*.py    text eol=lf
+*.cs    text eol=lf
+*.csproj text eol=lf
+*.json  text eol=lf
+*.md    text eol=lf
+*.bat   text eol=crlf
+*.yml   text eol=lf
+
+*.dll   binary
+*.exe   binary
+*.unity3d binary
+*.png   binary
+*.zip   binary
