@@ -1,0 +1,337 @@
+"""The patch steps. Each one is idempotent, refuses to work on a file it does not recognise, and
+backups up through the store before any write.
+
+Order matters only inside `assembly` (the string heap is rewritten before Cecil re-serialises the
+method bodies). The other steps are independent of each other.
+"""
+import io
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+
+from . import usheap
+from .support import sha256_file, read_text, write_text
+
+LABEL_RE = None
+
+
+def _labels(text):
+    import re
+    return set(re.findall(r"^\*([A-Za-z0-9_.\-]+)\s*$", text, re.M))
+
+
+class Abort(Exception):
+    pass
+
+
+def _load_json(path):
+    with io.open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+# ---------------------------------------------------------------- dialogue
+
+def step_dialogue(game, data_dir, store, log, gate):
+    src = os.path.join(data_dir, "dialogue")
+    if not os.path.isdir(src):
+        log.fail("data/dialogue is missing")
+        return 0
+    targets = game.messages_dir
+    if not os.path.isdir(targets):
+        raise Abort("Messages/Chinese_s not found under %s" % game.data)
+
+    others = []
+    for d in game.other_languages:
+        others.append(d)
+
+    written = skipped = created = 0
+    mismatch = []
+    for name in sorted(os.listdir(src)):
+        if not name.endswith(".txt"):
+            continue
+        ours_raw = io.open(os.path.join(src, name), "rb").read()
+        ours = ours_raw.decode("utf-8")
+        target = os.path.join(targets, name)
+        if os.path.isfile(target):
+            cur, enc = read_text(target)
+            if cur.replace("\r\n", "\n").strip() == ours.replace("\r\n", "\n").strip():
+                skipped += 1
+                continue
+            anchors = _labels(cur)
+        else:
+            enc = "utf-8-bom"
+            anchors = None
+            for d in others:
+                alt = os.path.join(d, name)
+                if os.path.isfile(alt):
+                    anchors = _labels(read_text(alt)[0])
+                    break
+        if anchors:
+            mine = _labels(ours)
+            missing = [a for a in mine if a not in anchors]
+            if len(missing) > max(2, len(mine) // 10):
+                mismatch.append("%s: %d/%d script anchors are not in the player's copy" % (name, len(missing), len(mine)))
+                continue
+        store.protect(target)
+        write_text(target, ours, enc)
+        if not os.path.exists(target):
+            raise Abort("write failed: " + target)
+        written += 1
+        if anchors is None:
+            created += 1
+
+    for m in mismatch:
+        log.fail("skipped for safety - " + m)
+    log.ok("dialogue: %d file(s) written (%d of them newly added), %d already current"
+           % (written, created, skipped))
+    return written
+
+
+# ---------------------------------------------------------------- bundle tables
+
+def _find_dict_object(env, name):
+    import UnityPy
+    for obj in env.objects:
+        if obj.type.name != "MonoBehaviour":
+            continue
+        try:
+            tree = obj.read_typetree()
+        except Exception:
+            continue
+        if not isinstance(tree, dict):
+            continue
+        d = tree.get("dictionary")
+        if isinstance(d, dict) and isinstance(d.get("list"), list):
+            return obj, tree, d["list"]
+    return None, None, None
+
+def _read_rows(bundle_path, bundle):
+    import UnityPy
+    env = UnityPy.load(bundle_path)
+    obj, _tree, items = _find_dict_object(env, bundle)
+    if obj is None:
+        raise Abort("%s: no key/value dictionary object found - unsupported bundle layout" % bundle)
+    rows = {}
+    for it in items:
+        rows[str(it.get("Key"))] = str(it.get("Value"))
+    del env, obj, items
+    return rows
+
+
+def _drop_later(path, tries=12, pause=0.25):
+    """UnityPy keeps its file handle open for a moment after save(); retry instead of crashing."""
+    import time
+    for _i in range(tries):
+        try:
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            elif os.path.isfile(path):
+                os.remove(path)
+            return True
+        except OSError:
+            time.sleep(pause)
+    return False
+
+
+def step_bundles(game, data_dir, store, log, gate):
+    tables_dir = os.path.join(data_dir, "tables")
+    tables = sorted(n for n in os.listdir(tables_dir) if n.endswith(".json"))
+    if not tables:
+        raise Abort("data/tables is empty")
+    try:
+        import UnityPy  # noqa: F401
+    except Exception as e:
+        raise Abort("the bundled python runtime is incomplete (UnityPy missing): %s" % e)
+
+    dirs = game.bundle_dirs()
+    if len(dirs) != 2:
+        raise Abort("this game layout needs two GH2Bundles folders, found %d" % len(dirs))
+
+    changed = 0
+    for tname in tables:
+        table = _load_json(os.path.join(tables_dir, tname))
+        values = table["values"] if "values" in table else table
+        bundle = "chinese_s_" + tname[:-5]
+        paths = [os.path.join(d, bundle) for d in dirs]
+        if not all(os.path.isfile(p) for p in paths):
+            log.say("  [?] %s: the game has no such table here - skipped" % bundle)
+            continue
+        if len({sha256_file(p) for p in paths}) != 1:
+            raise Abort("%s: the two copies of this bundle already differ. Restore first." % bundle)
+
+        have = _read_rows(paths[0], bundle)
+        todo = {k: v for k, v in values.items() if isinstance(v, str) and have.get(k) != v}
+        rec = (gate.get("bundles") or {}).get(bundle) or {}
+        note = ""
+        if rec.get("pristine_sha256") and sha256_file(paths[0]) != rec["pristine_sha256"]:
+            note = " (not the exact version this MOD was built for)"
+        if not todo:
+            log.say("  [=] %s already translated" % bundle)
+            continue
+
+        tmp = tempfile.mkdtemp(prefix="gh2mod-")
+        try:
+            out = _patch_one(paths[0], todo, tmp, bundle, have)
+            after = _read_rows(out, bundle)
+            for k, v in todo.items():
+                if after.get(k) != v:
+                    raise Abort("%s: verify failed for key %r" % (bundle, k))
+            for k in have:
+                if k not in todo and after.get(k) != have[k]:
+                    raise Abort("%s: unrelated row %r changed" % (bundle, k))
+            if len(after) < len(have):
+                raise Abort("%s: row count went down (%d -> %d)" % (bundle, len(have), len(after)))
+            for p in paths:
+                store.protect(p)
+                shutil.copy2(out, p)
+        finally:
+            _drop_later(tmp)
+        if len({sha256_file(p) for p in paths}) != 1:
+            raise Abort("%s: the two bundle copies are not identical after install" % bundle)
+        log.ok("%s: %d row(s) written%s" % (bundle, len(todo), note))
+        changed += 1
+
+    log.ok("tables: %d bundle(s) rewritten" % changed if changed else "tables: nothing to do")
+    return changed
+
+
+def _patch_one(bundle_path, todo, tmp, bundle, have):
+    import UnityPy
+    env = UnityPy.load(bundle_path)
+    obj, tree, items = _find_dict_object(env, bundle)
+    seen = set()
+    for it in items:
+        k = str(it.get("Key"))
+        if k in todo:
+            it["Value"] = todo[k]
+            seen.add(k)
+    for k, v in todo.items():
+        if k not in seen:
+            items.append({"Key": k, "Value": v})
+    obj.save_typetree(tree)
+    env.save(pack="original", out_path=tmp)
+    del env, obj, tree, items
+    produced = [f for f in os.listdir(tmp) if os.path.isfile(os.path.join(tmp, f))]
+    if len(produced) != 1:
+        raise Abort("%s: expected one produced file, got %s" % (bundle, produced))
+    out = os.path.join(tmp, produced[0])
+    if os.path.getsize(out) < 1000:
+        raise Abort("%s: produced bundle is implausibly small (%d bytes)" % (bundle, os.path.getsize(out)))
+    return out
+
+
+# ---------------------------------------------------------------- assembly (strings + IL)
+
+def step_assembly(game, data_dir, store, log, gate, app_dir=None):
+    managed = game.managed
+    dll = os.path.join(managed, "Assembly-CSharp.dll")
+    if not os.path.isfile(dll):
+        raise Abort("Assembly-CSharp.dll not found in %s" % managed)
+    info = gate.get("Assembly-CSharp.dll")
+    cur = sha256_file(dll)
+    if not info:
+        raise Abort("no version record for Assembly-CSharp.dll")
+    if cur == info["patched_sha256"]:
+        log.ok("assembly: already patched (exact match)")
+        _deploy_helper(game, data_dir, store, log, app_dir)
+        return 0
+    if cur != info["pristine_sha256"]:
+        raise Abort("Assembly-CSharp.dll is neither the original nor the version this MOD produces.\n"
+                    "     Another mod is probably installed. Uninstall it, or use restore.bat first.")
+
+    rows = _load_json(os.path.join(data_dir, "dll_literals.json"))["rows"]
+    tmp = tempfile.mkdtemp(prefix="gh2mod-")
+    try:
+        work = os.path.join(tmp, "Assembly-CSharp.dll")
+        shutil.copy2(dll, work)
+        applied = missing = 0
+        for r in rows:
+            n = usheap.replace_literal(work, r["from"], r["to"])
+            applied += 1 if n else 0
+            missing += 0 if n else 1
+        if missing:
+            log.say("  [?] %d label(s) not present in this build - left alone" % missing)
+        log.ok("assembly: %d/%d UI labels rewritten in the string heap" % (applied, len(rows)))
+
+        il_out = os.path.join(tmp, "Assembly-CSharp.final.dll")
+        gh2il = _find_tool(tool_roots(app_dir, data_dir), "gh2il.exe")
+        if not gh2il:
+            log.fail("gh2il.exe not found - skipping the IL fixes (encyclopedia tabs, minimap, portraits)")
+            final = work
+            il_ran = False
+        else:
+            p = subprocess.run([gh2il, "apply", managed, work, il_out], capture_output=True,
+                               text=True, encoding="utf-8", errors="replace")
+            tail = [l for l in (p.stdout or "").splitlines() if l.startswith(("---", "all", "output", "FATAL"))]
+            for l in tail[-12:]:
+                log.say("      " + l)
+            if p.returncode != 0 or not os.path.isfile(il_out):
+                raise Abort("the IL stage failed (exit %d). Nothing was written." % p.returncode)
+            final = il_out
+            il_ran = True
+
+        store.protect(dll)
+        shutil.copy2(final, dll)
+        got = sha256_file(dll)
+        if got == info["patched_sha256"]:
+            log.ok("assembly: verified byte-for-byte against the tested build%s" % ("" if il_ran else " (strings only)"))
+        else:
+            log.ok("assembly: written (hash differs from the tested build - %s)" % got[:16])
+        _deploy_helper(game, data_dir, store, log, app_dir)
+        return 1
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _find_tool(roots, name):
+    for d in roots:
+        if not d or not os.path.isdir(d):
+            continue
+        for root, _dirs, files in os.walk(d):
+            if name in files:
+                return os.path.join(root, name)
+    return None
+
+
+def tool_roots(app_dir, data_dir):
+    """Binaries live in app/ inside the released zip and in bin/ when running from a git clone."""
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(data_dir.rstrip(os.sep)) or "."))
+    return [app_dir, os.path.join(repo, "bin"),
+            os.environ.get("GH2MOD_BIN"), os.path.dirname(os.path.abspath(__file__))]
+
+
+def _deploy_helper(game, data_dir, store, log, app_dir):
+    """Put GH2EncyTabs.dll next to Assembly-CSharp and register its boot method."""
+    helper = _find_tool(tool_roots(app_dir, data_dir), "GH2EncyTabs.dll")
+    dst = os.path.join(game.managed, "GH2EncyTabs.dll")
+    if not helper or not os.path.isfile(helper):
+        log.fail("GH2EncyTabs.dll is missing from the package - encyclopedia tabs will not work")
+        return
+    store.protect(dst)
+    if not os.path.isfile(dst) or sha256_file(dst) != sha256_file(helper):
+        shutil.copy2(helper, dst)
+        log.ok("helper: GH2EncyTabs.dll installed in Managed/")
+    else:
+        log.ok("helper: GH2EncyTabs.dll already installed")
+
+    boot = game.boot_file
+    if not os.path.isfile(boot):
+        log.fail("RuntimeInitializeOnLoads.json not found - the helper will not auto-start")
+        return
+    entry = {"assemblyName": "GH2EncyTabs", "nameSpace": "GH2EncyTabs", "className": "Hooks",
+             "methodName": "Boot", "loadTypes": 0, "isUnityClass": False}
+    with io.open(boot, "rb") as f:
+        raw = f.read()
+    text = raw.decode("utf-8-sig")
+    doc = json.loads(text)
+    lst = doc["root"] if isinstance(doc, dict) and "root" in doc else doc
+    if any(isinstance(e, dict) and e.get("assemblyName") == "GH2EncyTabs" for e in lst):
+        log.ok("helper: boot registration already present")
+        return
+    lst.append(entry)
+    store.protect(boot)
+    with io.open(boot, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(doc, ensure_ascii=False, indent=4))
+    log.ok("helper: boot registration added to RuntimeInitializeOnLoads.json")
