@@ -80,6 +80,17 @@ namespace GH2EncyTabs
                     var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
                     if (ImageConversion.LoadImage(tex, File.ReadAllBytes(e.path)) && tex.width > 8)
                     {
+                        // Two sprites in resources.assets are both named "resurrection1" -- a
+                        // 740x416 book page and a 160x160 icon. The cache key is the sprite name, so
+                        // without this gate the page repaint gets stretched onto the icon.
+                        var r = orig.rect;
+                        if (Mathf.Abs(tex.width - r.width) > 2 || Mathf.Abs(tex.height - r.height) > 2)
+                        {
+                            Hooks.Warn("help art size " + key + " sprite " + (int)r.width + "x"
+                                       + (int)r.height + " != png " + tex.width + "x" + tex.height);
+                            UnityEngine.Object.Destroy(tex);
+                            return null;
+                        }
                         tex.name = key + "_cn";
                         tex.hideFlags = HideFlags.DontSave;
                         var s = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height),
