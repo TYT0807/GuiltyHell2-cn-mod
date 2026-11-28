@@ -104,10 +104,14 @@ the underlying pixels, not from the original text. What is published is ours —
 identifier→Chinese mappings, the Chinese script we wrote, the repaint recipes, and
 the installer code — released under MIT.
 
-We did **not** ask permission before starting this project. The author's
-contact details are printed at the bottom of that same `readme.txt`; the email
-address is deliberately not reproduced here so that scrapers cannot harvest a
-personal mailbox out of a public repository.
+We did **not** ask permission before starting this project. It is not for lack of
+a way to reach the author: their Ci-en profile page publishes a contact email and a
+contact form, and the game's own `readme.txt` prints the developer name, blog and
+mailbox at the end. We simply did not write first. We also do not re-paste that
+address on this page — not because it is hidden, but because a mod repository
+tends to become a place where players send install complaints, and forwarding that
+to the author would be a nuisance rather than a courtesy. Use the contact form on
+the author's Ci-en page instead.
 
 ## Removal
 
