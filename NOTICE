@@ -52,6 +52,25 @@ unofficial fan translation. It is not endorsed by, sponsored by, or affiliated
 with the author, and the game's title is used here only to identify which game the
 mod is for.
 
+## The author's own redistribution clause
+
+The `readme.txt` shipped with the game carries this notice:
+
+> ■ 再配布について
+> 無許可での再配布は禁止します。
+> （关于再分发：未经许可禁止再分发。）
+
+We take that clause seriously rather than around it. It governs the work the
+author made, and this repository redistributes **none** of it: no executable,
+no dll, no bundle, no texture, no audio, no font, and no copied Japanese
+source text. What is published here is ours — the identifier→Chinese mappings,
+the Chinese script we wrote, and the installer code — released under MIT.
+
+We did **not** ask permission before starting this project. The author's
+contact details are printed at the bottom of that same `readme.txt`; the email
+address is deliberately not reproduced here so that scrapers cannot harvest a
+personal mailbox out of a public repository.
+
 ## Removal
 
 If the developer considers this project inappropriate for any reason, open an
