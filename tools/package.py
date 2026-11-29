@@ -161,11 +161,30 @@ def smoke(rt):
 GAME_EXT = (".unity3d", ".assets", ".ress", ".resm", ".png", ".jpg", ".jpeg", ".tga", ".psd",
             ".ogg", ".mp3", ".wav", ".mp4", ".avi", ".webm", ".shader", ".bundle")
 FORBIDDEN_NAME = ("__pycache__", ".pyc", ".log", ".flag", "mod-backup")
-SECRET = re.compile(rb"github_pat_[0-9A-Za-z_]{16,}|ghp_[0-9A-Za-z]{20,}|-----BEGIN")
-# this machine's paths and the proxy credentials sitting in my environment. They must never reach a
-# file we wrote. Third-party wheels are exempt: numpy legitimately ships its CI build path in
-# __config__.py, and that is the author's machine, not mine.
-LOCALPATH = re.compile(rb"[A-Za-z]:[\\/]{1,2}(?:Users|Games)[\\/]|HTTPS_PROXY|http_proxy")
+
+
+def _identity_words():
+    """This machine's own identifiers, read from the environment at run time.
+
+    A gate whose job is to keep local detail out of the shipped files must not contain that detail
+    itself, or the checker becomes the leak. Escaped, because these strings end up inside a pattern.
+    """
+    out = set()
+    for v in (os.environ.get("USERNAME"), os.environ.get("USER"),
+              os.path.basename(os.path.expanduser("~"))):
+        v = (v or "").strip()
+        if len(v) >= 4 and re.fullmatch(r"[A-Za-z0-9_.\-]+", v):
+            out.add(re.escape(v))
+    return "|" + ("|".join(sorted(out)) if out else "")
+
+
+_ID = _identity_words()
+SECRET = re.compile((r"github_pat_[0-9A-Za-z_]{16,}|ghp_[0-9A-Za-z]{20,}|-----BEGIN"
+                     + _ID.rstrip("|")).encode() if _ID != "|" else
+                    re.compile(rb"github_pat_[0-9A-Za-z_]{16,}|ghp_[0-9A-Za-z]{20,}|-----BEGIN"))
+# Third-party wheels are exempt: numpy legitimately ships its CI build path in __config__.py, and
+# that is the upstream author's machine, not this one.
+LOCALPATH = re.compile((r"[A-Za-z]:[\\/]{1,2}(?:Users|Games" + _ID + r")[\\/]|HTTPS_PROXY|http_proxy").encode())
 OURS = re.compile(r"GuiltyHell2Mod/(?:src|data|docs)/|GuiltyHell2Mod/[^/]+$")
 TEXT_EXT = (".py", ".pyi", ".md", ".txt", ".json", ".bat", "._pth", ".cfg", ".toml", ".cs")
 REQUIRED = ("GuiltyHell2Mod/install.bat", "GuiltyHell2Mod/restore.bat", "GuiltyHell2Mod/README.md",

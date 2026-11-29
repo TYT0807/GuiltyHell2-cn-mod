@@ -29,11 +29,30 @@ LICENSED_ASSETS = {
                           "marker": "SIL OPEN FONT LICENSE"},
 }
 
+def _local_names():
+    """This machine's own account names, read from the environment at run time.
+
+    The checker is committed to a public repository, so hardcoding the identifier it is meant to
+    catch would make the checker the leak. Nothing here stores it; the pattern is rebuilt per run.
+    """
+    out = set()
+    for v in (os.environ.get("USERNAME"), os.environ.get("USER"),
+              os.path.basename(os.path.expanduser("~"))):
+        v = (v or "").strip()
+        if len(v) >= 4 and re.fullmatch(r"[A-Za-z0-9_.\-]+", v):
+            out.add(v)
+    return out
+
+
+_LOCAL = _local_names()
+
 PRIVACY = [
     # one or two backslashes: a python source literal writes "C:\\Users", prose writes "C:\Users".
     # Program Files is deliberately not here - naming the generic windows folder in advice text is
     # not a leak, naming a personal path is.
     re.compile(r"[A-Za-z]:\\{1,2}(Users|Games)", re.I),
+    re.compile("|".join(r"\b%s\b" % re.escape(w) for w in sorted(_LOCAL))) if _LOCAL
+    else re.compile(r"(?!)"),
     re.compile(r"github_pat_[0-9A-Za-z_]{8,}"),
     re.compile(r"ghp_[0-9A-Za-z]{20,}"),
     re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
