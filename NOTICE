@@ -107,14 +107,25 @@ the underlying pixels, not from the original text. What is published is ours —
 identifier→Chinese mappings, the Chinese script we wrote, the repaint recipes, and
 the installer code — released under MIT.
 
-We did **not** ask permission before starting this project. It is not for lack of
-a way to reach the author: their Ci-en profile page publishes a contact email and a
-contact form, and the game's own `readme.txt` prints the developer name, blog and
-mailbox at the end. We simply did not write first. We also do not re-paste that
-address on this page — not because it is hidden, but because a mod repository
-tends to become a place where players send install complaints, and forwarding that
-to the author would be a nuisance rather than a courtesy. Use the contact form on
-the author's Ci-en page instead.
+We did **not** ask permission before starting this project, and the honest reason is
+cost and exposure rather than oversight or disrespect. Writing to the author would mean
+having an address not tied to any identity used at home, and that kind of mailbox cannot be
+registered from where this mod was written at all (Google will not send a signup code to a phone
+number from this region); even if one were obtained another way, reading a reply would then
+require a proxy every time. On top of that this is an adults-only title, and the person who made
+this mod lives somewhere such titles are handled with care, so contacting the author of one under
+their own details carries a personal cost that has nothing to do with the content of the mod. They
+therefore held themselves to three rules instead — no redistribution of the game, no money,
+translation only — and wrote the notice here, where the author can find it, rather than in a
+letter. A Japanese version of that notice is in `README.md`.
+
+We also do not re-paste that address on this page — not because it is hidden, but because a
+mod repository tends to become a place where players send install complaints, and forwarding
+that to the author would be a nuisance rather than a courtesy. Use the contact form on the
+author's Ci-en page, or open an issue here.
+
+Nothing here grows: the translation stops at the Part it already covers, and no future update
+will be translated, so the amount of the author's work that our mappings index into is fixed.
 
 ## Removal
 
