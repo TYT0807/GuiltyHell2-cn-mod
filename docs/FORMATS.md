@@ -102,7 +102,7 @@
 - 其余键是排版微调，全部可选：`color`/`stroke`/`stroke_color`/`pad`/`grow`/`dil`/`radius`/
   `alpha_thr`/`expand`/`expand_y`/`strength`/`blur`/`feather`/`seed`。`seed` 只影响 `flatten`
   的噪点，写死是为了第二次安装产出的字节和第一次一样（幂等）。
-- 字体是 `data/art/font.otf`（思源宋体的子集，OFL-1.1，许可证在 `data/art/OFL.txt`）。
+- 字体是 `data/art/font.otf`（思源宋体 SC Light 的 311 字形子集，OFL-1.1，许可证在 `data/art/OFL.txt`）。它是修改版，所以内部名字按 OFL 的保留名称条款改成了 `GH2 CN Serif Subset`；`artgen.py` 只按路径加载，不读这些字段。
   区域里出现的新汉字必须先补进子集，否则 `fit_font` 会画出豆腐块。
 
 ## `MOD-backup/manifest.json`（装完之后生成在游戏目录里）
