@@ -29,6 +29,7 @@ TITLE_HINTS = ("guiltyhell", "guilty hell", "ギルティヘル")
 
 SCAN_DEPTH = 4
 SCAN_BUDGET = 12.0          # seconds, all drives together
+SCAN_MAX_ENTRIES = 4000     # entries read in one directory, so a huge tree can't eat the whole budget
 SCAN_SKIP = {"windows", "$recycle.bin", "system volume information", "programdata", "appdata",
              "users", "documents and settings", "recovery", "perflogs", "microsoft", "intel",
              "amd", "nvidia", "dfsgs", "onedrivercache", "windowsapps", "perfmon"}
@@ -176,23 +177,26 @@ def _sweep(deadline):
                 return hits
             path, depth = queue.popleft()
             try:
-                entries = list(os.scandir(path))
+                it = os.scandir(path)
             except OSError:
                 continue
-            for e in entries:
-                try:
-                    if not e.is_dir(follow_symlinks=False) or e.is_symlink() or _is_reparse(e):
+            with it:
+                for seen, e in enumerate(it):
+                    if seen >= SCAN_MAX_ENTRIES or time.time() > deadline:
+                        return hits
+                    try:
+                        if not e.is_dir(follow_symlinks=False) or e.is_symlink() or _is_reparse(e):
+                            continue
+                    except OSError:
                         continue
-                except OSError:
-                    continue
-                name = e.name
-                low = name.lower()
-                if low in SCAN_SKIP or name.startswith((".", "$", "~")):
-                    continue
-                if os.path.isfile(os.path.join(e.path, EXE)):
-                    hits.append(e.path)
-                elif depth < SCAN_DEPTH:
-                    queue.append((e.path, depth + 1))
+                    name = e.name
+                    low = name.lower()
+                    if low in SCAN_SKIP or name.startswith((".", "$", "~")):
+                        continue
+                    if os.path.isfile(os.path.join(e.path, EXE)):
+                        hits.append(e.path)
+                    elif depth < SCAN_DEPTH:
+                        queue.append((e.path, depth + 1))
     return hits
 
 

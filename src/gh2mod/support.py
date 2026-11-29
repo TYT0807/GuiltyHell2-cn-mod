@@ -88,17 +88,27 @@ def atomic_copy(src, dst):
     return src_size
 
 
-def sweep_tmp(root):
-    """Remove staging leftovers from an interrupted earlier run. Returns how many were dropped."""
+def sweep_tmp(dirs):
+    """Remove staging leftovers from an interrupted earlier run. Returns how many were dropped.
+
+    Only the folders this MOD writes into are searched: a name-prefix match is not a licence to
+    walk somebody's whole game tree looking for files to delete.
+    """
     gone = 0
-    for base, _dirs, files in os.walk(root):
-        for name in files:
-            if name.startswith(TMP_PREFIX) and name.endswith(".tmp"):
-                try:
-                    os.remove(os.path.join(base, name))
-                    gone += 1
-                except OSError:
-                    pass
+    seen = set()
+    for top in dirs:
+        top = os.path.abspath(top)
+        if top in seen or not os.path.isdir(top):
+            continue
+        seen.add(top)
+        for base, _dirs, files in os.walk(top):
+            for name in files:
+                if name.startswith(TMP_PREFIX) and name.endswith(".tmp"):
+                    try:
+                        os.remove(os.path.join(base, name))
+                        gone += 1
+                    except OSError:
+                        pass
     return gone
 
 

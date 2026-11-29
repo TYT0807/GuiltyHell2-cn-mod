@@ -182,7 +182,7 @@ def cmd_install(args, log, data_dir, app_dir):
         return 2
     log.ok("预检通过")
 
-    stale = sweep_tmp(game.root)
+    stale = sweep_tmp(guards.plan_targets(game, data_dir)[2])
     if stale:
         log.say("清理了上次中断留下的 %d 个临时文件" % stale)
     if store.data.get("files"):
@@ -243,17 +243,18 @@ def cmd_restore(args, log, data_dir, app_dir):
     store = BackupStore(game, log)
     log.step("还原 restore")
     n = store.restore()
-    stale = sweep_tmp(game.root)
+    unreg = steps.step_unregister(game, log)
+    stale = sweep_tmp(guards.plan_targets(game, data_dir)[2])
     if stale:
         log.say("顺带清掉 %d 个残留临时文件" % stale)
     steps.prune_art_dirs(game, log)
-    if n:
+    if n or unreg:
         if store.unrestored:
             log.ok("能还原的 %d 个文件已回到安装前的状态；上面列出的 %d 个本机没有原版备份（存档不受影响）"
                    % (n, len(store.unrestored)))
         else:
             log.ok("游戏文件已回到安装前的状态（存档不受影响）")
-    return 0 if n else 1
+    return 0 if (n or unreg) else 1
 
 
 def cmd_status(args, log, data_dir, app_dir):
@@ -291,8 +292,12 @@ def cmd_detect(args, log, data_dir, app_dir):
                 % (detect.SCAN_DEPTH, int(detect.SCAN_BUDGET)))
         found = [detect.probe(p, gate) for p in detect.deep_candidates()]
     if args.json:
-        sys.stdout.write(json.dumps({"game": detect.EXE, "deep": bool(args.deep), "found": found},
-                                    ensure_ascii=False) + "\n")
+        # game paths here can be Japanese or Chinese; a console codepage (cp932, cp936) would raise
+        # on them. Machine output is always UTF-8 bytes.
+        out = json.dumps({"game": detect.EXE, "deep": bool(args.deep), "found": found},
+                         ensure_ascii=False) + "\n"
+        sys.stdout.buffer.write(out.encode("utf-8"))
+        sys.stdout.buffer.flush()
         return 0
     if not found:
         log.say("没能自动找到游戏目录%s。" % ("（也没扫到）" if args.deep else "；加 --deep 可以扫一遍硬盘"))

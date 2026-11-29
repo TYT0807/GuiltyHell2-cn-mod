@@ -32,6 +32,7 @@ Everything after `band`/`median` needs cv2, and inpainting is load-bearing for a
 import io
 import json
 import os
+import re
 
 import numpy as np
 import cv2
@@ -40,6 +41,19 @@ from PIL import Image, ImageDraw, ImageFont
 from .support import TMP_PREFIX, WriteAbort
 
 PROBE = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+
+_PATH_UNSAFE = re.compile(r"[\\/:*?\"<>|\x00]")
+_DEVICE = re.compile(r"^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$", re.I)
+
+
+def is_safe_output_name(name):
+    """A recipe name becomes a filename under `_tex_cn`/`_help_cn`. The save folder is two
+    directories up, so nothing a recipe carries may be read as a path."""
+    if not isinstance(name, str) or not name or ".." in name or _PATH_UNSAFE.search(name):
+        return False
+    if name != name.strip() or name.endswith(".") or name == ".":
+        return False
+    return not any(_DEVICE.match(part) for part in name.split("."))
 
 
 # ---------------------------------------------------------------- the ink model
@@ -509,6 +523,9 @@ def _save_png(im, out_dir, name, store, log, what):
     buf = io.BytesIO()
     im.save(buf, format="PNG", optimize=True)
     raw = buf.getvalue()
+    if not is_safe_output_name(name):
+        log.fail("配方里的名字 %r 不能当文件名用，这张已跳过" % (name,))
+        return 0
     dst = os.path.join(out_dir, name + ".png")
     had = os.path.isfile(dst)
     if had:

@@ -46,6 +46,18 @@ python tools/check_repo.py        # 发布前闸门
 
 `tools/` 里还有几个开发侧脚本（`build_data.py`、`extract_dll_literals.py`）需要指向你本机的游戏安装目录，通过 `tools/dev_paths.json` 或环境变量 `GH2DEV_GAME` 提供——这个文件是 gitignore 的，不要提交，也不要把它写进任何文档里的绝对路径。
 
+## 调试用的开关（玩家机器上永远点不着）
+
+`src/EncyTabs/` 里那几个 `*Smoke.cs`、`UiAudit.cs`、`UiTextAudit.cs` 会往游戏根目录写
+`_r??_*.png`、`_encytabs_*.txt` 这类转储，用来做我们自己的实机核对。它们全部由 `Hooks.Boot()` 按
+**游戏根目录里是否存在某个 `_*.flag` 文件**来决定跑不跑（`_encytabs_selftest.flag`、
+`_mapgensweep.flag`、`_bakedtest.flag`……见 `Hooks.cs`），正常安装既不带这些 flag，也不会创建它们，
+所以这些代码在玩家那边是死路。你要自己复现我们的截图/转储，就照名字建一个 flag 文件再启动游戏。
+
+`tools/package.py` 的 `audit_zip()` 因此额外断言：zip 里**不允许**出现任何 `.flag`、`.pyc`、日志，
+也不允许出现游戏素材形状的文件（`.unity3d` / `.assets` / 贴图 / 音频 / 视频）——它检查的是打好的
+zip 而不是暂存目录，因为打包还会再过滤一遍，只有产物才是玩家拿到的东西。
+
 ## PR
 
 - 一个 PR 只解决一件事，描述里写清"改了哪个界面/哪张表、怎么验证的"。

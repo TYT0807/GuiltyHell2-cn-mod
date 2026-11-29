@@ -19,10 +19,61 @@ from .support import sha256_file, read_text, write_text, atomic_copy, WriteAbort
 IL_TIMEOUT = 300
 _LEFTOVERS = []
 
+HELPER_ASSEMBLY = "GH2EncyTabs"
+BOOT_ENTRY = {"assemblyName": HELPER_ASSEMBLY, "nameSpace": HELPER_ASSEMBLY, "className": "Hooks",
+              "methodName": "Boot", "loadTypes": 0, "isUnityClass": False}
+
 
 def _labels(text):
     import re
     return set(re.findall(r"^\*([A-Za-z0-9_.\-]+)\s*$", text, re.M))
+
+
+def _rows_of(doc):
+    """The registration list inside a parsed RuntimeInitializeOnLoads document, or None when the
+    document is not shaped the way Unity writes it."""
+    if isinstance(doc, dict) and isinstance(doc.get("root"), list):
+        return doc["root"]
+    return doc if isinstance(doc, list) else None
+
+
+def boot_rows(text):
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return None
+    return _rows_of(doc)
+
+
+def boot_registers_helper(text):
+    rows = boot_rows(text)
+    return bool(rows) and any(isinstance(e, dict) and e.get("assemblyName") == HELPER_ASSEMBLY
+                              for e in rows)
+
+
+def _without_ours(rows):
+    return [e for e in rows if not (isinstance(e, dict) and e.get("assemblyName") == HELPER_ASSEMBLY)]
+
+
+def boot_unpatch(text):
+    """The document with only our registration removed.
+
+    Unity writes this file as indent=4 JSON, so re-serialising gives its bytes back exactly; that
+    property is what makes removal safe. When a file does not reproduce itself under the same
+    round-trip we refuse to rewrite it rather than guess at somebody else's formatting.
+    """
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return None
+    rows = _rows_of(doc)
+    if rows is None or json.dumps(doc, ensure_ascii=False, indent=4) != text:
+        return None
+    if isinstance(doc, dict):
+        doc["root"] = _without_ours(rows)
+    else:
+        doc = _without_ours(rows)
+    return json.dumps(doc, ensure_ascii=False, indent=4)
 
 
 class Abort(Exception):
@@ -71,7 +122,7 @@ def step_dialogue(game, data_dir, store, log, gate):
                 if os.path.isfile(alt):
                     anchors = _labels(read_text(alt)[0])
                     break
-        if anchors:
+        if anchors is not None:
             mine = _labels(ours)
             missing = [a for a in mine if a not in anchors]
             if len(missing) > max(2, len(mine) // 10):
@@ -215,8 +266,6 @@ def step_bundles(game, data_dir, store, log, gate):
                     raise Abort("%s: 写回后校验不符 (%s)" % (bundle, p))
         finally:
             _drop_later(tmp)
-        if len({sha256_file(p) for p in paths}) != 1:
-            raise Abort("%s: the two bundle copies are not identical after install" % bundle)
         log.ok("%s: %d row(s) written%s" % (bundle, len(todo), note))
         changed += 1
 
@@ -287,32 +336,30 @@ def step_assembly(game, data_dir, store, log, gate, app_dir=None):
         il_out = os.path.join(tmp, "Assembly-CSharp.final.dll")
         gh2il = _find_tool(tool_roots(app_dir, data_dir), "gh2il.exe")
         if not gh2il:
-            log.fail("gh2il.exe not found - skipping the IL fixes (encyclopedia tabs, minimap, portraits)")
-            final = work
-            il_ran = False
-        else:
-            # --expect is checked against the assembly installed in Managed/, not against `work`:
-            # the heap rewrite above legitimately changed those bytes, and the copy is derived from
-            # that file a moment ago. See Driver.cs.
-            cmd = [gh2il, "apply", managed, work, il_out, "--expect", info["pristine_sha256"]]
-            try:
-                p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                                   errors="replace", timeout=IL_TIMEOUT)
-            except subprocess.TimeoutExpired:
-                raise Abort("the IL stage timed out after %ds. Nothing was written." % IL_TIMEOUT)
-            tail = [l for l in (p.stdout or "").splitlines() if l.startswith(("---", "all", "output", "FATAL", "version gate", "skip", "already"))]
-            for l in tail[-14:]:
-                log.say("      " + l)
-            if p.returncode == 4:
-                raise Abort("另一个程序说这份程序集不是本 MOD 支持的那一版。\n"
-                            "     通常意味着已经装过，或者装了别的 MOD。先跑 restore.bat 再试。")
-            if p.returncode == 6:
-                raise Abort("这份程序集里已经有本 MOD 注入的痕迹（GH2EncyTabs 引用）。\n"
-                            "     先跑 restore.bat 还原，再重新安装。")
-            if p.returncode != 0 or not os.path.isfile(il_out):
-                raise Abort("the IL stage failed (exit %d). Nothing was written." % p.returncode)
-            final = il_out
-            il_ran = True
+            raise Abort("gh2il.exe 不在包里（app/ 解压不完整）。\n"
+                        "     IL 修复（图鉴页签、小地图、立绘）必须有它，安装已停止，程序集没有被改动。\n"
+                        "     请把整个压缩包重新解压一次，不要在压缩包里直接运行。")
+        # --expect is checked against the assembly installed in Managed/, not against `work`:
+        # the heap rewrite above legitimately changed those bytes, and the copy is derived from
+        # that file a moment ago. See Driver.cs.
+        cmd = [gh2il, "apply", managed, work, il_out, "--expect", info["pristine_sha256"]]
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=IL_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise Abort("the IL stage timed out after %ds. Nothing was written." % IL_TIMEOUT)
+        tail = [l for l in (p.stdout or "").splitlines() if l.startswith(("---", "all", "output", "FATAL", "version gate", "skip", "already"))]
+        for l in tail[-14:]:
+            log.say("      " + l)
+        if p.returncode == 4:
+            raise Abort("另一个程序说这份程序集不是本 MOD 支持的那一版。\n"
+                        "     通常意味着已经装过，或者装了别的 MOD。先跑 restore.bat 再试。")
+        if p.returncode == 6:
+            raise Abort("这份程序集里已经有本 MOD 注入的痕迹（GH2EncyTabs 引用）。\n"
+                        "     先跑 restore.bat 还原，再重新安装。")
+        if p.returncode != 0 or not os.path.isfile(il_out):
+            raise Abort("the IL stage failed (exit %d). Nothing was written." % p.returncode)
+        final = il_out
 
         store.protect(dll)
         atomic_copy(final, dll)
@@ -320,7 +367,7 @@ def step_assembly(game, data_dir, store, log, gate, app_dir=None):
         if got != sha256_file(final):
             raise Abort("程序集写回后校验不符（%s），已停止" % got[:16])
         if got == info["patched_sha256"]:
-            log.ok("assembly: verified byte-for-byte against the tested build%s" % ("" if il_ran else " (strings only)"))
+            log.ok("assembly: verified byte-for-byte against the tested build")
         else:
             log.ok("assembly: written (hash differs from the tested build - %s)" % got[:16])
         _deploy_helper(game, data_dir, store, log, app_dir)
@@ -408,8 +455,9 @@ def _deploy_helper(game, data_dir, store, log, app_dir):
     helper = _find_tool(tool_roots(app_dir, data_dir), "GH2EncyTabs.dll")
     dst = os.path.join(game.managed, "GH2EncyTabs.dll")
     if not helper or not os.path.isfile(helper):
-        log.fail("GH2EncyTabs.dll is missing from the package - encyclopedia tabs will not work")
-        return
+        raise Abort("GH2EncyTabs.dll 不在包里（app/ 解压不完整）。\n"
+                    "     图鉴页签、小地图、运行时残留都靠它，安装已停止，程序集没有被改动。\n"
+                    "     请把整个压缩包重新解压一次，不要在压缩包里直接运行。")
     store.protect(dst)
     if not os.path.isfile(dst) or sha256_file(dst) != sha256_file(helper):
         atomic_copy(helper, dst)
@@ -419,20 +467,47 @@ def _deploy_helper(game, data_dir, store, log, app_dir):
 
     boot = game.boot_file
     if not os.path.isfile(boot):
-        log.fail("RuntimeInitializeOnLoads.json not found - the helper will not auto-start")
-        return
-    entry = {"assemblyName": "GH2EncyTabs", "nameSpace": "GH2EncyTabs", "className": "Hooks",
-             "methodName": "Boot", "loadTypes": 0, "isUnityClass": False}
+        raise Abort("找不到 RuntimeInitializeOnLoads.json，辅助模块无法自动启动，安装已停止。")
     with io.open(boot, "rb") as f:
         raw = f.read()
     text = raw.decode("utf-8-sig")
-    doc = json.loads(text)
-    lst = doc["root"] if isinstance(doc, dict) and "root" in doc else doc
-    if any(isinstance(e, dict) and e.get("assemblyName") == "GH2EncyTabs" for e in lst):
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        doc = None
+    lst = _rows_of(doc) if doc is not None else None
+    if lst is None:
+        raise Abort("RuntimeInitializeOnLoads.json 读不出 Unity 的那份列表，安装已停止，没有改动它。")
+    if boot_registers_helper(text):
         log.ok("helper: boot registration already present")
         return
-    lst.append(entry)
+    lst.append(dict(BOOT_ENTRY))
     store.protect(boot)
     write_text(boot, json.dumps(doc, ensure_ascii=False, indent=4),
                "utf-8-bom" if raw[:3] == b"\xef\xbb\xbf" else "utf-8")
     log.ok("helper: boot registration added to RuntimeInitializeOnLoads.json")
+
+
+def step_unregister(game, log):
+    """Restore-side cleanup: our boot registration must not outlive the assembly it points at.
+
+    The manifest normally puts the original file back. When it cannot (MOD-backup was deleted and
+    the file was never tracked), removing exactly the entry this MOD appends is still a complete
+    undo - Unity writes this file as indent=4 JSON, so the bytes left behind are the original ones.
+    """
+    boot = game.boot_file
+    if not os.path.isfile(boot):
+        return 0
+    with io.open(boot, "rb") as f:
+        raw = f.read()
+    text = raw.decode("utf-8-sig")
+    if not boot_registers_helper(text):
+        return 0
+    stripped = boot_unpatch(text)
+    if stripped is None:
+        log.say("  [!] RuntimeInitializeOnLoads.json 里还留着本 MOD 的启动注册，但这份文件不是我们写得"
+                "出来的格式，已原样保留。它会在启动日志里报一次找不到 GH2EncyTabs，不影响游戏运行。")
+        return 0
+    write_text(boot, stripped, "utf-8-bom" if raw[:3] == b"\xef\xbb\xbf" else "utf-8")
+    log.ok("boot: 已从 RuntimeInitializeOnLoads.json 摘掉 GH2EncyTabs 注册")
+    return 1

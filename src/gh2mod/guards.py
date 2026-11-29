@@ -237,6 +237,24 @@ def stranded_targets(game, store, modify):
     return [game.rel(p) for p in modify if game.rel(p) not in tracked and store.is_patched(p)]
 
 
+def orphan_install(game, store):
+    """This MOD's fingerprints on the tree with no manifest behind them.
+
+    Either `MOD-backup\\` was deleted or the game came to this machine already patched. Nothing is
+    fatal - the point is to say so before writing, since from here on restore can only undo this run.
+    """
+    if store.data.get("files"):
+        return False
+    if os.path.isfile(os.path.join(game.managed, "GH2EncyTabs.dll")):
+        return True
+    boot = game.boot_file
+    if not os.path.isfile(boot):
+        return False
+    from . import steps
+    with io.open(boot, "rb") as f:
+        return steps.boot_registers_helper(f.read().decode("utf-8-sig", "replace"))
+
+
 def preflight(game, data_dir, store, log):
     """Returns (fatal, warn). A non-empty `fatal` means: write nothing, explain, exit."""
     started = time.time()
@@ -274,6 +292,11 @@ def preflight(game, data_dir, store, log):
                     "MOD-backup 被删过，或这份游戏本来就是别人改好的）：%s。安装照旧进行，但这几个文件还原时回不到"
                     "日文原版；要回到原版请用作者的原始安装包重装本体。"
                     % (len(stranded), ", ".join(stranded[:4]) + ("…" if len(stranded) > 4 else "")))
+
+    if orphan_install(game, store):
+        warn.append("这份游戏带着本 MOD 装过的痕迹（Managed 里有 GH2EncyTabs.dll，或者启动列表已经注册了它），"
+                    "但 MOD-backup\\ 已经不在了：这一版之前的改动在这台机器上无从还原，剧本文件的原文我们也不"
+                    "分发。继续安装不会出错，只是 restore.bat 只能回到这次安装之前。")
 
     locked = 0
     for p in modify:

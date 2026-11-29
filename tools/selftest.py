@@ -396,6 +396,78 @@ def main():
         check(guards.stranded_targets(Game(T), BackupStore(Game(T), Quiet()), [bundle]) == [],
               "with no patched map nothing is reported either (it never guesses)")
 
+        print("== 还原自愈 / 路径消毒 / 临时文件范围")
+        from gh2mod import support  # noqa: E402
+        from gh2mod.support import sweep_tmp  # noqa: E402
+        from PIL import Image  # noqa: E402
+
+        boot = Game(T).boot_file
+        base = json.dumps({"root": [{"assemblyName": "Assembly-CSharp", "nameSpace": "",
+                                     "className": "RuntimeStats", "methodName": "Start",
+                                     "loadTypes": 2, "isUnityClass": False}]},
+                          ensure_ascii=False, indent=4)
+        ours = json.dumps({"root": json.loads(base)["root"] + [dict(steps.BOOT_ENTRY)]},
+                          ensure_ascii=False, indent=4)
+        io.open(boot, "w", encoding="utf-8", newline="").write(base)
+        check(not steps.boot_registers_helper(base), "Unity's own document does not register our helper")
+        check(steps.step_unregister(Game(T), Quiet()) == 0, "nothing to strip means nothing is rewritten")
+        io.open(boot, "w", encoding="utf-8", newline="").write(ours)
+        check(steps.boot_registers_helper(ours), "our registration is recognised in the boot list")
+        rl2 = Recorder()
+        check(steps.step_unregister(Game(T), rl2) == 1,
+              "restore strips our boot registration even when no backup exists to put back")
+        check(io.open(boot, encoding="utf-8", newline="").read() == base,
+              "stripping the entry leaves exactly the bytes Unity wrote")
+        io.open(boot, "w", encoding="utf-8", newline="").write(
+            json.dumps(json.loads(ours), separators=(",", ":")))
+        rl3 = Recorder()
+        check(steps.step_unregister(Game(T), rl3) == 0 and any("原样保留" in m for m in rl3.lines),
+              "a document we could not have written is refused, not reformatted")
+
+        legal = ["OBJ_ミレーのカジノ", "仮置き工事中1", "raberu_comp", "help.page1"]
+        illegal = [r"..\GuiltyHell2_alpha_Data\Save\x", "C:/windows/x", "a/b", "con.png",
+                   "nul", "..", "  ", "x.", ""]
+        check(all(artgen.is_safe_output_name(n) for n in legal), "real recipe names stay legal")
+        check(not any(artgen.is_safe_output_name(n) for n in illegal),
+              "a recipe name that reads as a path is refused")
+        rl4 = Recorder()
+        escaped = os.path.join(T, "escapecase")
+        check(artgen._save_png(Image.new("RGB", (2, 2)), escaped, r"..\escape.png",
+                               None, rl4, "probe") == 0 and not os.path.isdir(escaped),
+              "_save_png never creates the output folder for an unsafe name")
+
+        managed = Game(T).managed
+        os.makedirs(managed, exist_ok=True)
+        mine = os.path.join(managed, support.TMP_PREFIX + "left.tmp")
+        elsewhere = os.path.join(T, "PlayerFolders")
+        os.makedirs(elsewhere, exist_ok=True)
+        theirs = os.path.join(elsewhere, support.TMP_PREFIX + "player.tmp")
+        for p in (mine, theirs):
+            io.open(p, "wb").write(b"x")
+        check(sweep_tmp([managed]) == 1 and not os.path.isfile(mine) and os.path.isfile(theirs),
+              "the temp sweep cleans the folders this MOD writes to, not the whole game tree")
+        os.remove(theirs)
+
+        class NoManifest:
+            data = {"files": {}}
+
+        helper = os.path.join(managed, "GH2EncyTabs.dll")
+        io.open(boot, "w", encoding="utf-8", newline="").write(base)
+        if os.path.isfile(helper):
+            os.remove(helper)
+        check(guards.orphan_install(Game(T), NoManifest()) is False,
+              "a tree with neither our helper nor our registration is not called an orphan install")
+        io.open(helper, "wb").write(b"MZ")
+        check(guards.orphan_install(Game(T), NoManifest()) is True,
+              "our helper sitting there with no MOD-backup is named before anything is written")
+        check(guards.orphan_install(Game(T), BackupStore(Game(T), Quiet())) is False,
+              "as long as a manifest exists the installer considers itself able to undo its work")
+        os.remove(helper)
+        io.open(boot, "w", encoding="utf-8", newline="").write(ours)
+        check(guards.orphan_install(Game(T), NoManifest()) is True,
+              "a boot registration with no manifest behind it is caught the same way")
+        io.open(boot, "w", encoding="utf-8", newline="").write(base)
+
     # the translation itself: no Japanese kana may land in text the renderer can show
     p9 = subprocess.run([sys.executable, os.path.join(REPO, "tools", "check_residue.py")],
                         capture_output=True, cwd=REPO)

@@ -20,6 +20,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -109,6 +110,16 @@ def build_stage():
         if not os.path.isfile(os.path.join(REPO, f)):
             raise SystemExit("missing top-level file: " + f)
         shutil.copy2(os.path.join(REPO, f), os.path.join(STAGE, f))
+    # cmd.exe reads a batch file line by line and its label/goto handling is not reliable when the
+    # file is LF-only; some extractors hand on the bytes exactly as zipped, so the archive itself
+    # has to carry CRLF. See audit_payload().
+    for f in TOP:
+        if f.endswith(".bat"):
+            p = os.path.join(STAGE, f)
+            with io.open(p, "rb") as fh:
+                raw = fh.read()
+            with io.open(p, "wb") as fh:
+                fh.write(raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
     copy_tree(os.path.join(REPO, "data"), os.path.join(STAGE, "data"))
     # README links to docs/CHANGES.md and the tree diagram promises it, so the offline
     # copy of the package has to actually carry it
@@ -147,6 +158,65 @@ def smoke(rt):
     return (p.stdout or "").strip()
 
 
+GAME_EXT = (".unity3d", ".assets", ".ress", ".resm", ".png", ".jpg", ".jpeg", ".tga", ".psd",
+            ".ogg", ".mp3", ".wav", ".mp4", ".avi", ".webm", ".shader", ".bundle")
+FORBIDDEN_NAME = ("__pycache__", ".pyc", ".log", ".flag", "mod-backup")
+SECRET = re.compile(rb"github_pat_[0-9A-Za-z_]{16,}|ghp_[0-9A-Za-z]{20,}|-----BEGIN")
+# this machine's paths and the proxy credentials sitting in my environment. They must never reach a
+# file we wrote. Third-party wheels are exempt: numpy legitimately ships its CI build path in
+# __config__.py, and that is the author's machine, not mine.
+LOCALPATH = re.compile(rb"[A-Za-z]:[\\/]{1,2}(?:Users|Games)[\\/]|HTTPS_PROXY|http_proxy")
+OURS = re.compile(r"GuiltyHell2Mod/(?:src|data|docs)/|GuiltyHell2Mod/[^/]+$")
+TEXT_EXT = (".py", ".pyi", ".md", ".txt", ".json", ".bat", "._pth", ".cfg", ".toml", ".cs")
+REQUIRED = ("GuiltyHell2Mod/install.bat", "GuiltyHell2Mod/restore.bat", "GuiltyHell2Mod/README.md",
+            "GuiltyHell2Mod/LICENSE", "GuiltyHell2Mod/NOTICE", "GuiltyHell2Mod/data/known_good.json",
+            "GuiltyHell2Mod/src/gh2mod/__main__.py", "GuiltyHell2Mod/app/gh2il.exe",
+            "GuiltyHell2Mod/app/GH2EncyTabs.dll", "GuiltyHell2Mod/app/runtime/python.exe")
+
+
+def audit_zip(zp):
+    """Gate the archive a player actually receives - the staged folder is not the product, and
+    make_zip() filters it, so checking the stage would prove nothing about what ships."""
+    problems = []
+    with zipfile.ZipFile(zp) as z:
+        names = z.namelist()
+        for want in REQUIRED:
+            if want not in names:
+                problems.append("missing from the archive: " + want)
+        scanned = 0
+        for n in names:
+            low = n.lower()
+            if os.path.splitext(low)[1] in GAME_EXT:
+                problems.append("game-shaped file in the package: " + n)
+            if any(b in low for b in FORBIDDEN_NAME):
+                problems.append("build leftover in the package: " + n)
+            if not n.endswith(".bat"):
+                continue
+            raw = z.read(n)
+            if raw.count(b"\n") != raw.count(b"\r\n"):
+                problems.append("%s is not fully CRLF - cmd.exe can lose its labels" % n)
+        for n in names:
+            if not n.endswith(TEXT_EXT) or z.getinfo(n).file_size > 5_000_000:
+                continue
+            scanned += 1
+            blob = z.read(n)
+            m = SECRET.search(blob)
+            if m:
+                problems.append("credential or local identity inside a shipped file: %s -> %r"
+                                % (n, m.group(0)[:40]))
+            if OURS.search(n):
+                m = LOCALPATH.search(blob)
+                if m:
+                    problems.append("this machine's path inside one of our own files: %s -> %r"
+                                    % (n, m.group(0)[:40]))
+        dlg = [n for n in names if "/data/dialogue/" in n and n.endswith(".txt")]
+        if len(dlg) < 200:
+            problems.append("data/dialogue looks short: %d file(s)" % len(dlg))
+    if problems:
+        raise SystemExit("package audit failed:\n  " + "\n  ".join(problems[:20]))
+    return "%d file(s) audited, %d of them content-scanned" % (len(names), scanned)
+
+
 def make_zip():
     if not os.path.isdir(DIST):
         os.makedirs(DIST)
@@ -168,9 +238,11 @@ def main():
     rt = build_stage()
     info = smoke(rt)
     zp, count = make_zip()
+    audit = audit_zip(zp)
     raw = sum(os.path.getsize(os.path.join(r, f))
               for r, _d, fs in os.walk(STAGE) for f in fs)
     lines = ["runtime ok: " + info,
+             "archive audit: " + audit,
              "staged files: %d, %.1f MB raw" % (count, raw / 1048576.0),
              "archive: %s (%.1f MB, sha256 %s)" % (zp, os.path.getsize(zp) / 1048576.0, sha(zp))]
     with io.open(os.path.join(WORK, "_modrepo_build", "_package_report.txt"), "w",
